@@ -5,7 +5,7 @@
  */
 (() => {
 'use strict';
-const VERSION = '1.2.0';
+const VERSION = '1.2.1';
 const TAG = 'one-stop-mealie-card';
 const EDITOR_TAG = TAG + '-editor';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -560,7 +560,13 @@ class OneStopMealieCard extends HTMLElement {
       const add = e.target.closest('[data-add]'), open = e.target.closest('[data-open]'), rm = e.target.closest('[data-rm]');
       if (add) return this._recipes({ mode: 'pick', date: add.dataset.add, back: () => this._planSheet() });
       if (open && open.dataset.open) return this._recipeSheet(open.dataset.open, () => this._planSheet());
-      if (rm && rm.dataset.rm) { rm.closest('.day').style.opacity = .4; try { await this._m('delete_mealplan', { mealplan_id: Number(rm.dataset.rm) }); } catch (err) {} this._load(true); load(); }
+      if (rm && rm.dataset.rm) {
+        const day = rm.closest('.day'); day.style.opacity = .4;
+        try {   // delete_mealplan returns nothing, so it must be called without return_response
+          await this._hass.callWS({ type: 'call_service', domain: 'mealie', service: 'delete_mealplan', service_data: { config_entry_id: await this._entry(), mealplan_id: Number(rm.dataset.rm) } });
+        } catch (err) { day.style.opacity = 1; day.insertAdjacentHTML('afterend', `<div class="msg err">${esc(err.message || 'Couldn’t remove that from the plan.')}</div>`); return; }
+        this._load(true); load();
+      }
     });
     load();
   }
