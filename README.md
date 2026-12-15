@@ -122,7 +122,7 @@ Already using Universal Remote Card? Change the card's type to `custom:one-stop-
 The remote engine inside this card is [Universal Remote Card](https://github.com/Nerwyn/universal-remote-card) by Nerwyn, used under the Apache License 2.0 (see `vendor/remote-engine`). One Stop adds the look and the visual editor.
 
 ### One Stop - Rooms card
-Show room tiles with temperature, the number of lights on, and a separate light control. Pick and order Home Assistant areas in the visual editor, or leave the list empty to show areas with lights. Set a dashboard path for each room if you want the tile to open a custom view.
+Show room tiles with temperature, the number of lights on, and a separate light control. Pick and order Home Assistant areas in the visual editor, or leave the list empty to show areas with lights. Tap a room to edit its settings and choose where the tile goes from the **Opens dashboard view** dropdown. Select **Automatic room page** to use the default destination.
 
 ### One Stop - Shortcuts card
 Build a grid of shortcuts to your dashboards and views, with optional live entity values below each label. Set the name, icon, colour, destination, and phone and desktop column counts in the visual editor. Give a shortcut a name and select an entity without setting a destination to open its details instead.

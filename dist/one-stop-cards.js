@@ -8307,7 +8307,7 @@ const go = path => {
   } catch { /* Ignore invalid dashboard paths. */ }
 };
 
-const VERSION = '1.2.0';
+const VERSION = '1.3.0';
 const TAG = 'one-stop-rooms-card';
 const EDITOR_TAG = TAG + '-editor';
 const MAX_ROOMS = 16;
@@ -8386,62 +8386,126 @@ class OneStopRoomsCard extends HTMLElement {
 }
 const colorSel = { select: { mode: 'dropdown', options: Object.keys(K.COLORS).map(k => ({ value: k, label: k[0].toUpperCase() + k.slice(1) })) } };
 class OneStopRoomsCardEditor extends HTMLElement {
-  setConfig(c) { this._config = { ...c }; this._draw(); }
-  set hass(h) { this._hass = h; if (this._form) this._form.hass = h; else this._draw(); }
-  _flat() { const d = { ...DEFAULTS, ...this._config }; delete d.rooms; delete d.type; (this._config.rooms || []).forEach((x, i) => { for (const [k, v] of Object.entries(x)) d[`r${i}_${k}`] = v; }); return d; }
-  _unflat(v) { const out = { type: this._config.type || `custom:${TAG}` }, rooms = [];
-    for (const [k, x] of Object.entries(v)) { const m = k.match(/^r(\d+)_(\w+)$/); if (m) (rooms[+m[1]] = rooms[+m[1]] || {})[m[2]] = x; else if (x !== '' && x != null && !(k in DEFAULTS && DEFAULTS[k] === x)) out[k] = x; }
-    const r = rooms.filter(x => x && x.area).map(x => Object.fromEntries(Object.entries(x).filter(([, y]) => y !== '' && y != null))); if (r.length) out.rooms = r; return out; }
+  setConfig(c) { this._config = {...c}; this._draw(); }
+  set hass(h) { this._hass = h; if (this._general) { this._general.hass = h; if (this._roomForm) this._roomForm.hass = h; if (!this._rooms().length || this._automatic()) this._draw(); } else this._draw(); }
+  _automatic() { return !this._config.rooms?.length; }
+  _rooms() {
+    if (!this._automatic()) return this._config.rooms;
+    const index = OneStopRoomsCard.prototype._index.call({_hass:this._hass});
+    return Object.keys(this._hass.areas || {}).filter(a => (index[a] || []).some(e => e.startsWith('light.'))).map(area => ({area}));
+  }
+  _commit(patch) {
+    this._config = {...this._config, ...patch};
+    this.dispatchEvent(new CustomEvent('config-changed',{detail:{config:this._config},bubbles:true,composed:true}));
+  }
+  _select(i) { this._selected = this._selected === i ? null : i; this._list(); }
+  _dashboardOptions() {
+    const h=this._hass;
+    if (this._dashboardRequest?.connection === (h.connection || h.callWS) && this._dashboardRequest) return this._dashboardRequest.promise;
+    const segment=value=>typeof value==='string' && value.length && !/[/?#\\]/.test(value) && value!=='.' && value!=='..';
+    const request={connection:h.connection || h.callWS};
+    request.promise=(async()=>{
+      const listed=await Promise.resolve().then(()=>h.callWS({type:'lovelace/dashboards/list'})).catch(()=>[]);
+      const dashboards=new Map([['lovelace',{title:'Overview'}]]);
+      for (const p of Object.values(h.panels || {})) if (p.component_name==='lovelace' && segment(p.url_path)) dashboards.set(p.url_path,p);
+      for (const d of listed || []) if (segment(d.url_path)) {
+        if (d.require_admin && !h.user?.is_admin) dashboards.delete(d.url_path); else dashboards.set(d.url_path,d);
+      }
+      const groups=await Promise.all([...dashboards].map(async ([path,d])=>{
+        try {
+          const config=await h.callWS({type:'lovelace/config',url_path:path});
+          const title=d.title || config.title || path;
+          return (config.views || []).flatMap((view,i)=>{
+            if (view.visible===false || (Array.isArray(view.visible) && !view.visible.some(x=>x.user===h.user?.id))) return [];
+            const key=view.path || String(i);
+            return segment(key)?[{value:`/${encodeURIComponent(path)}/${encodeURIComponent(key)}`,label:`${title} › ${view.title || view.path || `View ${i+1}`}`}]:[];
+          });
+        } catch { return []; }
+      }));
+      const unique=new Map(groups.flat().map(o=>[o.value,o]));
+      if (!unique.size && this._dashboardRequest===request) this._dashboardRequest=null;
+      return [...unique.values()];
+    })();
+    this._dashboardRequest=request;
+    return request.promise;
+  }
   _draw() {
     if (!this._hass || !this._config) return;
-    if (!this._form) {
-      this._form = document.createElement('ha-form');
-      const L = { name: 'Heading', icon: 'Heading icon', show_header: 'Show heading', tile_width: 'Smallest tile width (default 150 – 2 per row on phones)', room_name_size: 'Room names (default 15.5)', title_size: 'Heading (default 17)' };
-      this._form.computeLabel = s => L[s.name] ?? ({ area: 'Room (area)', name: 'Name (optional)', icon: 'Icon', color: 'Icon colour', path: 'Tapping opens (default /lovelace/areas-<area>)', temperature: 'Temperature sensor (optional, default: average in the room)' }[s.name.replace(/^r\d+_/, '')]) ?? ({ background_style: 'Style', background_top: 'Colour', background_bottom: 'Bottom colour (gradient)', background_image: 'Background picture (optional)', image_dim: 'Darken picture', border: 'Card outline', glow: 'Soft glow', glow_strength: 'Glow strength' }[s.name]) ?? s.name;
-      this._form.addEventListener('value-changed', e => { this._config = this._unflat(e.detail.value); this.dispatchEvent(new CustomEvent('config-changed', { detail: { config: this._config }, bubbles: true, composed: true })); this._schema(); this._order(); });
-      this.appendChild(this._form);
+    if (!this._general) {
+      const style=document.createElement('style');
+      style.textContent=`.osre-list{display:grid;gap:6px;margin-bottom:16px}.osre-list h3,.osre-list p{margin:2px 0}.osre-list p{color:var(--secondary-text-color)}.osre-list button{font:inherit;color:inherit;background:transparent;border:0;border-radius:9px;cursor:pointer;min-height:40px;padding:6px 10px}.osre-list button:focus-visible{outline:2px solid var(--primary-color)}.osre-list button:disabled{opacity:.4;cursor:default}.osre-row{border:1px solid var(--divider-color);border-radius:12px;overflow:hidden}.osre-list .osre-pick{width:100%;display:flex;gap:10px;align-items:center;text-align:left}.osre-pick span{flex:1}.osre-detail{padding:6px 12px 12px;border-top:1px solid var(--divider-color)}.osre-actions{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}.osre-list .osre-add{border:1px solid var(--divider-color);justify-self:start}`;
+      this._listEl=document.createElement('div'); this._listEl.className='osre-list';
+      this._general=document.createElement('ha-form');
+      this._general.computeLabel=s=>({name:'Heading',icon:'Heading icon',show_header:'Show heading',tile_width:'Minimum tile width',room_name_size:'Room name size',title_size:'Heading size',background_style:'Style',background_top:'Colour',background_bottom:'Bottom colour',background_image:'Background picture',image_dim:'Darken picture',border:'Card outline',glow:'Soft glow',glow_strength:'Glow strength'}[s.name]||s.name);
+      this._general.schema=[{type:'expandable',name:'',title:'Card appearance',schema:[{name:'show_header',selector:{boolean:{}}},{name:'name',selector:{text:{}}},{name:'icon',selector:{icon:{}}},{name:'tile_width',selector:{number:{min:110,max:260,mode:'slider',unit_of_measurement:'px'}}},K.bgSchema(),K.sizeSchema([['room_name_size',12,22],['title_size',12,28]])]}];
+      this._general.addEventListener('value-changed',e=>this._commit(e.detail.value));
+      this.append(style,this._listEl,this._general);
     }
-    this._form.hass = this._hass; this._schema(); this._form.data = this._flat(); this._order();
+    const {rooms,type,...general}=this._config;
+    this._general.hass=this._hass; this._general.data={...DEFAULTS,...general}; this._list();
   }
-  /* "Room order" list with move up / move down / remove, above the form */
-  _order() {
-    if (!this._ord) {
-      this._ord = document.createElement('div');
-      const st = document.createElement('style');
-      st.textContent = `.osr-o{margin:0 0 16px;border:1px solid var(--divider-color,color-mix(in srgb,var(--os-text) 12%,transparent));border-radius:12px;overflow:hidden}
-        .osr-o h4{margin:0;padding:10px 14px;font-size:14px;font-weight:600;background:var(--secondary-background-color,color-mix(in srgb,var(--os-text) 4%,transparent))}
-        .osr-o p{margin:0;padding:4px 14px 8px;font-size:12.5px;color:var(--secondary-text-color)}
-        .osr-r{display:flex;align-items:center;gap:10px;padding:6px 8px 6px 14px;border-top:1px solid var(--divider-color,color-mix(in srgb,var(--os-text) 8%,transparent))}
-        .osr-r ha-icon{--mdc-icon-size:20px;color:var(--secondary-text-color)}.osr-r .n{flex:1;font-size:14.5px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-        .osr-r button{all:unset;cursor:pointer;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:var(--primary-text-color)}
-        .osr-r button:hover{background:rgba(127,127,127,.15)}.osr-r button[disabled]{opacity:.25;pointer-events:none}.osr-r button ha-icon{--mdc-icon-size:20px;color:inherit}`;
-      this.insertBefore(st, this.firstChild); this.insertBefore(this._ord, this._form);
-    }
-    let R = this._config.rooms || [];
-    const auto = !R.length;
-    if (auto) {   // show the automatic list so it can be ordered too
-      const idx = {}; for (const [id, e] of Object.entries(this._hass.entities || {})) { const a = e.area_id || this._hass.devices?.[e.device_id]?.area_id; if (a && id.startsWith('light.')) idx[a] = 1; }
-      R = Object.keys(this._hass.areas || {}).filter(a => idx[a]).map(area => ({ area }));
-    }
-    const nm = r => r.name || this._hass.areas?.[r.area]?.name || r.area;
-    this._ord.innerHTML = `<div class="osr-o"><h4>Room order</h4><p>${auto ? 'Showing every room with lights. Moving one saves this list.' : 'Use the arrows to change the order on the card.'}</p>
-      ${R.map((r, i) => `<div class="osr-r"><ha-icon icon="${esc(r.icon || this._hass.areas?.[r.area]?.icon || 'mdi:door')}"></ha-icon><span class="n">${esc(nm(r))}</span>
-        <button data-mv="${i}:-1" ${i === 0 ? 'disabled' : ''} title="Move up"><ha-icon icon="mdi:arrow-up"></ha-icon></button>
-        <button data-mv="${i}:1" ${i === R.length - 1 ? 'disabled' : ''} title="Move down"><ha-icon icon="mdi:arrow-down"></ha-icon></button>
-        <button data-rm="${i}" title="Remove"><ha-icon icon="mdi:close"></ha-icon></button></div>`).join('')}</div>`;
-    const commit = list => { this._config = { ...this._config, rooms: list }; this.dispatchEvent(new CustomEvent('config-changed', { detail: { config: this._config }, bubbles: true, composed: true })); this._schema(); this._form.data = this._flat(); this._order(); };
-    this._ord.querySelectorAll('[data-mv]').forEach(b => b.addEventListener('click', () => { const [i, d] = b.dataset.mv.split(':').map(Number), l = R.slice(), j = i + d; [l[i], l[j]] = [l[j], l[i]]; commit(l); }));
-    this._ord.querySelectorAll('[data-rm]').forEach(b => b.addEventListener('click', () => { const l = R.slice(); l.splice(+b.dataset.rm, 1); commit(l); }));
-  }
-  _schema() {
-    const C = this._config.rooms || [], n = Math.min(MAX_ROOMS, C.length + 1), g = s => ({ type: 'grid', name: '', schema: s });
-    this._form.schema = [
-      g([{ name: 'show_header', selector: { boolean: {} } }, { name: 'name', selector: { text: {} } }, { name: 'icon', selector: { icon: {} } }]),
-      { name: 'tile_width', selector: { number: { min: 110, max: 260, mode: 'slider', unit_of_measurement: 'px' } } },
-      { type: 'expandable', name: '', title: `Rooms (${C.length || 'all with lights'})`, icon: 'mdi:floor-plan', schema: Array.from({ length: n }, (_, i) => ({ type: 'expandable', name: '', title: C[i] ? (C[i].name || this._hass.areas?.[C[i].area]?.name || C[i].area) : '+ Add room', icon: C[i]?.icon || 'mdi:door', schema: [
-        { name: `r${i}_area`, selector: { area: {} } }, g([{ name: `r${i}_name`, selector: { text: {} } }, { name: `r${i}_icon`, selector: { icon: {} } }]),
-        g([{ name: `r${i}_color`, selector: colorSel }, { name: `r${i}_temperature`, selector: { entity: { filter: { domain: 'sensor', device_class: 'temperature' } } } }]), { name: `r${i}_path`, selector: { text: {} } }] })) },
-      K.bgSchema(), K.sizeSchema([['room_name_size', 12, 22], ['title_size', 12, 28]])];
+  _list() {
+    const root=this._listEl, list=this._rooms();
+    const signature=JSON.stringify([list.map(r=>[r.area,r.name,r.icon,this._hass.areas?.[r.area]?.name]),this._selected,this._automatic()]);
+    if (signature===this._listSig) return;
+    this._listSig=signature; this._roomForm=null;
+    root.innerHTML=`<h3>Rooms</h3><p>${this._automatic()?'Showing areas with lights. Editing a room saves this list.':'Tap a room to edit its settings.'}</p>`;
+    const button=(parent,label,action)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=action;parent.append(b);return b;};
+    const drawRoom=(r,i,adding=false)=>{
+      const row=document.createElement('div'); row.className='osre-row'; root.append(row);
+      const open=this._selected===i;
+      const pick=button(row,'',()=>this._select(i)); pick.className='osre-pick'; pick.setAttribute('aria-expanded',String(open));
+      const label=adding?'Add room':r.name||this._hass.areas?.[r.area]?.name||r.area;
+      pick.innerHTML=`${ic(adding?'mdi:plus':r.icon||'mdi:door')}<span>${esc(label)}</span>${ic(open?'mdi:chevron-up':'mdi:chevron-down')}`;
+      if (!open) return;
+      const detail=document.createElement('div');detail.className='osre-detail';row.append(detail);
+      const form=this._roomForm=document.createElement('ha-form');detail.append(form);form.hass=this._hass;form.data={...r};
+      form.computeLabel=s=>({area:'Area',name:'Display name',icon:'Icon',color:'Icon colour',temperature:'Temperature sensor (optional)'}[s.name]||s.name);
+      form.schema=adding?[{name:'area',selector:{area:{}}}]:[{name:'area',selector:{area:{}}},{name:'name',selector:{text:{}}},{name:'icon',selector:{icon:{}}},{name:'color',selector:colorSel},{name:'temperature',selector:{entity:{filter:{domain:'sensor',device_class:'temperature'}}}}];
+      const update=value=>{
+        if (!value.area || list.some((x,j)=>j!==i && x.area===value.area)) { form.data={...list[i]}; return; }
+        const next=list.slice(), updated={...next[i],...value};
+        if (Object.hasOwn(value,'path') && !value.path) delete updated.path;
+        next[i]=updated;
+        if (adding) this._selected=i;
+        // Keep the active form mounted while the user types. A structural change still redraws.
+        if (!adding) {
+          list[i]=updated; pick.querySelector('span').textContent=updated.name||this._hass.areas?.[updated.area]?.name||updated.area;
+          pick.querySelector('ha-icon').setAttribute('icon',updated.icon||'mdi:door');
+          this._listSig=JSON.stringify([next.map(x=>[x.area,x.name,x.icon,this._hass.areas?.[x.area]?.name]),i,false]);
+        }
+        this._commit({rooms:next});this._list();
+      };
+      form.addEventListener('value-changed',e=>update(e.detail.value));
+      if (!adding) {
+        const destination=document.createElement('ha-form'); detail.append(destination);
+        destination.computeLabel=()=> 'Opens dashboard view';
+        const status=document.createElement('p'); status.setAttribute('role','status'); detail.append(status);
+        const load=async()=>{
+          status.textContent='Loading dashboard views…';
+          const options=await this._dashboardOptions().catch(()=>[]);
+          if (this._roomForm!==form) return;
+          const saved=list[i].path || '';
+          destination.hass=this._hass;
+          destination.schema=[{name:'path',selector:{select:{mode:'dropdown',options:[{value:'',label:'Automatic room page'},...options,...(saved && !options.some(x=>x.value===saved)?[{value:saved,label:`Current destination (${saved})`}]:[])]}}}];
+          destination.data={path:saved};
+          status.textContent=options.length?'':'No dashboard views available.';
+        };
+        destination.addEventListener('value-changed',e=>{
+          if (this._roomForm!==form) return;
+          update({area:list[i].area,path:e.detail.value.path || ''});
+        });
+        load();
+        const actions=document.createElement('div');actions.className='osre-actions';detail.append(actions);
+        const move=d=>{const next=list.slice();[next[i],next[i+d]]=[next[i+d],next[i]];this._selected=i+d;this._commit({rooms:next});this._list();};
+        button(actions,'Move up',()=>move(-1)).disabled=i===0;
+        button(actions,'Move down',()=>move(1)).disabled=i===list.length-1;
+        button(actions,'Remove room',()=>{this._selected=null;this._commit({rooms:list.filter((_,j)=>j!==i)});this._list();}).disabled=list.length===1;
+      }
+    };
+    list.forEach((r,i)=>drawRoom(r,i));
+    if (list.length<MAX_ROOMS) { if(this._selected===list.length)drawRoom({},list.length,true);else button(root,'+ Add room',()=>this._select(list.length)).className='osre-add'; }
+    if (!this._automatic()) button(root,'Use automatic room list',()=>{this._selected=null;this._commit({rooms:[]});this._list();});
   }
 }
 K.register(TAG, OneStopRoomsCard, EDITOR_TAG, 'One Stop - Rooms', 'Compact room tiles with temperature, lights on and a quick lights button.');
