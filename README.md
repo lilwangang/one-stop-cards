@@ -127,6 +127,12 @@ Show room tiles with temperature, the number of lights on, and a separate light 
 ### One Stop - Shortcuts card
 Build a grid of shortcuts to your dashboards and views, with optional live entity values below each label. Set the name, icon, colour, destination, and phone and desktop column counts in the visual editor. Give a shortcut a name and select an entity without setting a destination to open its details instead.
 
+### One Stop - Home header card
+A dashboard header with a greeting, clock, date, weather, and optional alert chips. Configure your weather entity, alerts, and optional Team Tracker or Mealie features in the visual editor. Weather, game, and dinner details open inside the card.
+
+### One Stop - Agenda card
+Combine Home Assistant calendars into one colour-coded agenda. Choose calendars, colours, and how many days and events to show in the visual editor. Tap an event to see its details.
+
 ## Install
 
 ### HACS (recommended)
