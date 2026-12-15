@@ -8609,7 +8609,7 @@ const go = path => {
   } catch { /* Ignore invalid dashboard paths. */ }
 };
 
-const VERSION = '1.2.0';
+const VERSION = '1.3.0';
 const TAG = 'one-stop-shortcuts-card';
 const EDITOR_TAG = TAG + '-editor';
 const MAX = 12;
@@ -8645,30 +8645,122 @@ class OneStopShortcutsCard extends HTMLElement {
 }
 const colorSel = { select: { mode: 'dropdown', options: Object.keys(K.COLORS).map(k => ({ value: k, label: k[0].toUpperCase() + k.slice(1) })) } };
 class OneStopShortcutsCardEditor extends HTMLElement {
-  setConfig(c) { this._config = { ...c }; this._draw(); }
-  set hass(h) { this._hass = h; if (this._form) this._form.hass = h; else this._draw(); }
-  _flat() { const d = { ...DEFAULTS, ...this._config }; delete d.buttons; delete d.type; (this._config.buttons || []).forEach((x, i) => { for (const [k, v] of Object.entries(x)) d[`b${i}_${k}`] = v; }); return d; }
-  _unflat(v) { const out = { type: this._config.type || `custom:${TAG}` }, B = [];
-    for (const [k, x] of Object.entries(v)) { const m = k.match(/^b(\d+)_(\w+)$/); if (m) (B[+m[1]] = B[+m[1]] || {})[m[2]] = x; else if (x !== '' && x != null && !(k in DEFAULTS && DEFAULTS[k] === x)) out[k] = x; }
-    out.buttons = B.filter(x => x && (x.name || x.path)).map(x => Object.fromEntries(Object.entries(x).filter(([, y]) => y !== '' && y != null))); return out; }
-  _draw() {
-    if (!this._hass || !this._config) return;
-    if (!this._form) {
-      this._form = document.createElement('ha-form');
-      const L = { columns_wide: 'Buttons per row on iPad/computer', columns: 'Buttons per row on phones', button_name_size: 'Button names (default 14.5)', button_icon_size: 'Button icons (default 22)' };
-      this._form.computeLabel = s => L[s.name] ?? ({ name: 'Name', icon: 'Icon', color: 'Colour', path: 'Opens this page (e.g. /lovelace/lights)', entity: 'Show this value under the name (optional)' }[s.name.replace(/^b\d+_/, '')]) ?? ({ background_style: 'Style', background_top: 'Colour', background_bottom: 'Bottom colour (gradient)', background_image: 'Background picture (optional)', image_dim: 'Darken picture', border: 'Card outline', glow: 'Soft glow', glow_strength: 'Glow strength' }[s.name]) ?? s.name;
-      this._form.addEventListener('value-changed', e => { this._config = this._unflat(e.detail.value); this.dispatchEvent(new CustomEvent('config-changed', { detail: { config: this._config }, bubbles: true, composed: true })); this._schema(); });
-      this.appendChild(this._form);
-    }
-    this._form.hass = this._hass; this._schema(); this._form.data = this._flat();
+  setConfig(c) { this._config={...c}; this._draw(); }
+  set hass(h) { this._hass=h; if(this._general){this._general.hass=h; if(this._fields)this._fields.hass=h;if(this._destination)this._destination.hass=h;}else this._draw(); }
+  _buttons(){return this._config.buttons || [];}
+  _commit(patch){this._config={...this._config,...patch};this.dispatchEvent(new CustomEvent('config-changed',{detail:{config:this._config},bubbles:true,composed:true}));}
+  _editButton(i,patch){
+    const buttons=this._buttons().slice(), previous=buttons[i];
+    const next={...previous,...patch};
+    for(const k of Object.keys(patch)) if(patch[k]==='' || patch[k]==null) delete next[k];
+    if(!next.name && !next.path) return false;
+    buttons[i]=next;
+    this._commit({buttons});
+    return true;
   }
-  _schema() {
-    const B = this._config.buttons || [], n = Math.min(MAX, B.length + 1), g = s => ({ type: 'grid', name: '', schema: s });
-    this._form.schema = [
-      g([{ name: 'columns', selector: { number: { min: 2, max: 6, mode: 'box' } } }, { name: 'columns_wide', selector: { number: { min: 2, max: 12, mode: 'box' } } }]),
-      { type: 'expandable', name: '', title: `Buttons (${B.length})`, icon: 'mdi:gesture-tap-button', schema: Array.from({ length: n }, (_, i) => ({ type: 'expandable', name: '', title: B[i]?.name || '+ Add button', icon: B[i]?.icon || 'mdi:gesture-tap-button', schema: [
-        g([{ name: `b${i}_name`, selector: { text: {} } }, { name: `b${i}_icon`, selector: { icon: {} } }]), g([{ name: `b${i}_color`, selector: colorSel }, { name: `b${i}_path`, selector: { text: {} } }]), { name: `b${i}_entity`, selector: { entity: {} } }] })) },
-      K.bgSchema(), K.sizeSchema([['button_name_size', 11, 20], ['button_icon_size', 16, 32]])];
+  _moveButton(i,d){const buttons=this._buttons().slice(), j=i+d;if(j<0||j>=buttons.length)return;[buttons[i],buttons[j]]=[buttons[j],buttons[i]];this._selected=j;this._commit({buttons});this._draw();}
+  _removeButton(i){this._selected=null;this._commit({buttons:this._buttons().filter((_,j)=>j!==i)});this._draw();}
+  _dashboardOptions() {
+    const h=this._hass;
+    if (this._dashboardRequest?.connection === (h.connection || h.callWS) && this._dashboardRequest) return this._dashboardRequest.promise;
+    const segment=value=>typeof value==='string' && value.length && !/[/?#\\]/.test(value) && value!=='.' && value!=='..';
+    const request={connection:h.connection || h.callWS};
+    request.promise=(async()=>{
+      const listed=await Promise.resolve().then(()=>h.callWS({type:'lovelace/dashboards/list'})).catch(()=>[]);
+      const dashboards=new Map([['lovelace',{title:'Overview'}]]);
+      for (const p of Object.values(h.panels || {})) if (p.component_name==='lovelace' && segment(p.url_path)) dashboards.set(p.url_path,p);
+      for (const d of listed || []) if (segment(d.url_path)) {
+        if (d.require_admin && !h.user?.is_admin) dashboards.delete(d.url_path); else dashboards.set(d.url_path,d);
+      }
+      const groups=await Promise.all([...dashboards].map(async ([path,d])=>{
+        try {
+          const config=await h.callWS({type:'lovelace/config',url_path:path});
+          const title=d.title || config.title || path;
+          return (config.views || []).flatMap((view,i)=>{
+            if (view.visible===false || (Array.isArray(view.visible) && !view.visible.some(x=>x.user===h.user?.id))) return [];
+            const key=view.path || String(i);
+            return segment(key)?[{value:`/${encodeURIComponent(path)}/${encodeURIComponent(key)}`,label:`${title} › ${view.title || view.path || `View ${i+1}`}`}]:[];
+          });
+        } catch { return []; }
+      }));
+      const unique=new Map(groups.flat().map(o=>[o.value,o]));
+      if (!unique.size && this._dashboardRequest===request) this._dashboardRequest=null;
+      return [...unique.values()];
+    })();
+    this._dashboardRequest=request;
+    return request.promise;
+  }
+
+  _draw(){
+    if(!this._hass||!this._config)return;
+    if(!this._general){
+      const st=document.createElement('style');
+      st.textContent=`.oss-list{display:grid;gap:6px;margin-bottom:16px}.oss-list h3,.oss-list p{margin:2px 0}.oss-list p{color:var(--secondary-text-color)}.oss-list button{font:inherit;color:inherit;background:transparent;border:0;border-radius:9px;cursor:pointer;min-height:40px;padding:6px 10px}.oss-list button:focus-visible{outline:2px solid var(--primary-color)}.oss-list button:disabled{opacity:.4;cursor:default}.oss-row{border:1px solid var(--divider-color);border-radius:12px;overflow:hidden}.oss-list .oss-pick{width:100%;display:flex;gap:10px;align-items:center;text-align:left}.oss-pick span{flex:1;overflow-wrap:anywhere}.oss-detail{padding:6px 12px 12px;border-top:1px solid var(--divider-color)}.oss-actions{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}.oss-list .oss-add{border:1px solid var(--divider-color);justify-self:start}`;
+      this._listEl=document.createElement('div');this._listEl.className='oss-list';
+      const f=this._general=document.createElement('ha-form');
+      f.computeLabel=s=>({columns:'Buttons per row on phones',columns_wide:'Buttons per row on iPad/computer',button_name_size:'Button name size',button_icon_size:'Button icon size',background_style:'Style',background_top:'Colour',background_bottom:'Bottom colour',background_image:'Background picture',image_dim:'Darken picture',border:'Card outline',glow:'Soft glow',glow_strength:'Glow strength'}[s.name]||s.name);
+      f.schema=[{type:'expandable',name:'',title:'Card appearance',schema:[{name:'columns',selector:{number:{min:2,max:6,mode:'box'}}},{name:'columns_wide',selector:{number:{min:2,max:12,mode:'box'}}},K.bgSchema(),K.sizeSchema([['button_name_size',11,20],['button_icon_size',16,32]])]}];
+      f.addEventListener('value-changed',e=>this._commit(e.detail.value));
+      this.append(st,this._listEl,f);
+    }
+    const {type,buttons,...general}=this._config;
+    this._general.hass=this._hass;this._general.data={...DEFAULTS,...general};this._list();
+  }
+  _list(){
+    const list=this._buttons(), root=this._listEl, signature=JSON.stringify([list,this._selected]);
+    if(signature===this._listSig)return;
+    this._listSig=signature;this._fields=null;this._destination=null;
+    root.innerHTML='<h3>Shortcuts</h3><p>Tap a shortcut to edit its settings.</p>';
+    const button=(parent,label,action)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=action;parent.append(b);return b;};
+    const select=i=>{this._selected=this._selected===i?null:i;this._list();};
+    const draw=(item,i,adding=false)=>{
+      const row=document.createElement('div');row.className='oss-row';root.append(row);
+      const open=this._selected===i,pick=button(row,'',()=>select(i));pick.className='oss-pick';pick.setAttribute('aria-expanded',String(open));
+      const label=adding?'Add shortcut':item.name||item.path||'Shortcut';
+      pick.innerHTML=`${ic(adding?'mdi:plus':item.icon||'mdi:gesture-tap-button')}<span>${esc(label)}</span>${ic(open?'mdi:chevron-up':'mdi:chevron-down')}`;
+      if(!open)return;
+      const detail=document.createElement('div');detail.className='oss-detail';row.append(detail);
+      const form=this._fields=document.createElement('ha-form');detail.append(form);form.hass=this._hass;
+      const fields=['name','icon','color','entity'];
+      form.computeLabel=s=>({name:'Name',icon:'Icon',color:'Colour',entity:'Entity for live value or details (optional)'}[s.name]||s.name);
+      form.schema=[{name:'name',selector:{text:{}}},{name:'icon',selector:{icon:{}}},{name:'color',selector:colorSel},{name:'entity',selector:{entity:{}}}];
+      const readFields=value=>Object.fromEntries(fields.map(k=>[k,value[k]??'']));
+      form.data=readFields(item);
+      const status=document.createElement('p');status.setAttribute('role','status');
+      let draft={...item};
+      const update=patch=>{
+        if(this._fields!==form)return;
+        if(adding){draft={...draft,...patch};return;}
+        const next={...this._buttons()[i],...patch};
+        for(const k of Object.keys(patch)) if(patch[k]===''||patch[k]==null)delete next[k];
+        if(!next.name&&!next.path){status.textContent='Enter a name before clearing this destination.';form.data=readFields(this._buttons()[i]);destination.data={path:this._buttons()[i].path||''};return;}
+        const pending=this._buttons().slice();pending[i]=next;
+        this._listSig=JSON.stringify([pending,this._selected]);
+        if(this._editButton(i,patch)){pick.querySelector('span').textContent=next.name||next.path;pick.querySelector('ha-icon').setAttribute('icon',next.icon||'mdi:gesture-tap-button');status.textContent='';}
+      };
+      form.addEventListener('value-changed',e=>update(readFields(e.detail.value)));
+      const destination=this._destination=document.createElement('ha-form');detail.append(destination,status);
+      destination.computeLabel=()=> 'Opens dashboard view';
+      status.textContent='Loading dashboard views…';
+      this._dashboardOptions().catch(()=>[]).then(options=>{
+        if(this._fields!==form)return;
+        const saved=(adding?draft:this._buttons()[i])?.path||'';destination.hass=this._hass;
+        destination.schema=[{name:'path',selector:{select:{mode:'dropdown',options:[{value:'',label:'No dashboard view (open entity details if selected)'},...options,...(saved&&!options.some(o=>o.value===saved)?[{value:saved,label:`Current destination (${saved})`}]:[])]}}}];
+        destination.data={path:saved};status.textContent=options.length?'':'No dashboard views available.';
+      });
+      destination.addEventListener('value-changed',e=>update({path:e.detail.value.path||''}));
+      const actions=document.createElement('div');actions.className='oss-actions';detail.append(actions);
+      if(adding){
+        button(actions,'Add shortcut',()=>{if(!draft.name&&!draft.path){status.textContent='Enter a name or choose a dashboard view.';return;}this._selected=i;this._editButton(i,draft);this._list();});
+        button(actions,'Cancel',()=>select(i));
+      }else{
+        button(actions,'Move up',()=>this._moveButton(i,-1)).disabled=i===0;
+        button(actions,'Move down',()=>this._moveButton(i,1)).disabled=i===list.length-1;
+        button(actions,'Remove shortcut',()=>this._removeButton(i));
+      }
+    };
+    list.forEach((item,i)=>draw(item||{},i));
+    if(list.length<MAX){if(this._selected===list.length)draw({},list.length,true);else button(root,'+ Add shortcut',()=>select(list.length)).className='oss-add';}
   }
 }
 K.register(TAG, OneStopShortcutsCard, EDITOR_TAG, 'One Stop - Shortcuts', 'A grid of buttons to your other pages, with optional live values.');
