@@ -7808,9 +7808,11 @@ console.info(`%c ONE STOP SMOKER %c ${VERSION} `, 'color:#fff;background:#b45309
  */
 (() => {
 'use strict';
-const VERSION = '2.4.0';
+const VERSION = '2.5.0';
 const TAG = 'one-stop-security-card';
 const EDITOR_TAG = TAG + '-editor';
+const SECTIONS = { alarm: 'Alarm', cameras: 'Cameras', locks: 'Locks', garage_doors: 'Garage doors', doors: 'Doors & windows', motion: 'Motion', codes: 'Door codes' };
+const sectionOrder = order => [...new Set([...(Array.isArray(order) ? order.filter(key => typeof key === 'string' && Object.hasOwn(SECTIONS, key)) : []), ...Object.keys(SECTIONS)])];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ic = n => `<ha-icon icon="mdi:${n}"></ha-icon>`;
 const DEAD = ['unknown', 'unavailable'];
@@ -8001,30 +8003,32 @@ class OneStopSecurityCard extends HTMLElement {
     const buttons = armed || ['arming', 'pending', 'triggered'].includes(ast) ? [['disarm', null, 'shield-off', 'Disarm', 'dis']] : modes.map(m => [m[1], m[2], m[3], m[4], ast === m[2] ? 'on' : '']);
     const alarmSub = ast === 'triggered' ? 'Something set off the alarm' : ast === 'pending' ? 'Disarm now or the alarm goes off' : ast === 'arming' ? 'Leave now · doors are being watched' : armed ? `Since ${ago(al.last_changed)}` : (al?.attributes?.open_sensors ? 'Some sensors are open' : 'Ready to arm');
     if (!this._skel) {
-      R.innerHTML = `<style>${CSS}</style><ha-card><div data-top></div><div data-alarm></div><div data-cams></div><div data-rest></div></ha-card>`;
+      R.innerHTML = `<style>${CSS}</style><ha-card><div data-top></div>${sectionOrder(c.section_order).map(key => `<div data-section="${key}"${key === 'cameras' ? ' data-cams' : ''}></div>`).join('')}</ha-card>`;
       this._skel = true; this._buildCams();
     }
     const card = R.querySelector('ha-card'); card.className = ast === 'triggered' ? 'alarm' : ''; card.style.setProperty('--al', A ? A[2] : '169,191,210');
     R.querySelector('[data-top]').innerHTML = `
       <div class="hd"><div style="min-width:0"><h2>${esc(c.title)}</h2><p><span class="dot ${problems.length ? 'warn' : ''}"></span>${esc(status)}</p></div>
         <span></span></div>`;
-    R.querySelector('[data-alarm]').innerHTML = `
+    const renderSection = (key, html) => { R.querySelector(`[data-section="${key}"]`).innerHTML = html; };
+    renderSection('alarm', `
       ${A ? `<div class="al slim" style="margin-bottom:10px"><span class="sh">${ic(A[0])}</span><div class="tx"><small>Alarm</small><b>${esc(A[1])}</b><span>${esc(alarmSub)}</span></div></div>
-        <div class="arm" style="--n:${buttons.length}">${buttons.map(b => `<button class="ab ${b[4]}" data-arm="${b[0]}">${ic(b[2])}${b[3]}</button>`).join('')}</div><div style="height:14px"></div>` : ''}`;
-    R.querySelector('[data-rest]').innerHTML = `
+        <div class="arm" style="--n:${buttons.length}">${buttons.map(b => `<button class="ab ${b[4]}" data-arm="${b[0]}">${ic(b[2])}${b[3]}</button>`).join('')}</div><div style="height:14px"></div>` : ''}`);
+    renderSection('locks', `
       ${locks.length ? `<div class="sec">${ic('lock-outline')}Locks<em>${unlocked.length ? `${unlocked.length} unlocked` : 'All locked'}</em></div><div class="locks">${locks.map(l => {
         const dead = !l.st || DEAD.includes(l.st), busy = ['locking', 'unlocking', 'opening'].includes(l.st), locked = l.st === 'locked', sure = this._confirm[l.entity];
         const word = dead ? 'Offline' : busy ? l.st.replace(/^./, x => x.toUpperCase()) + '…' : locked ? 'Locked' : l.st === 'jammed' ? 'Jammed' : 'Unlocked';
         return `<div class="lk ${dead ? 'dead' : busy ? 'busy' : locked ? '' : 'open'}"><div class="top"><span class="i">${ic(dead ? 'lock-question' : busy ? 'lock-clock' : locked ? 'lock' : 'lock-open-variant')}</span><div class="n"><b>${esc(l.name)}</b><span>${word} · ${ago(l.changed)}</span></div></div>
           ${l.door || l.bat ? `<div class="meta">${l.door ? `<span class="${l.door === 'on' ? 'warn' : ''}">${ic(l.door === 'on' ? 'door-open' : 'door-closed')}${l.door === 'on' ? 'Door open' : 'Door closed'}</span>` : ''}${l.bat && !DEAD.includes(l.bat) ? `<span class="${+l.bat < 20 ? 'warn' : ''}">${ic(+l.bat < 20 ? 'battery-alert' : 'battery')}${Math.round(+l.bat)}%</span>` : ''}</div>` : ''}
           ${dead ? '' : `<button class="go ${sure ? 'sure' : ''}" data-lock="${esc(l.entity)}">${ic(locked ? 'lock-open-variant-outline' : 'lock')}${locked ? (sure ? 'Tap again to unlock' : 'Unlock') : 'Lock'}</button>`}</div>`; }).join('')}</div>` : ''}
-      ${garages.length ? `<div class="sec">${ic('garage')}Garage doors</div><div class="locks">${garages.map(g => {
+    `);
+    renderSection('garage_doors', `${garages.length ? `<div class="sec">${ic('garage')}Garage doors</div><div class="locks">${garages.map(g => {
         const [label, icon, cls] = { open: ['Open', 'garage-open', 'open'], closed: ['Closed', 'garage', ''], opening: ['Opening…', 'garage-open', 'busy'], closing: ['Closing…', 'garage-alert', 'busy'], unavailable: ['Unavailable', 'garage-alert', 'dead'] }[g.st];
         return `<div class="lk ${cls}"><div class="top"><span class="i">${ic(icon)}</span><div class="n"><b>${esc(g.name)}</b><span>${label}</span></div></div>${g.cover && g.st !== 'unavailable' ? `<button class="go" data-garage="${esc(g.entity)}" aria-label="Controls for ${esc(g.name)}">${ic('tune-variant')}Controls</button>` : ''}</div>`;
-      }).join('')}</div>` : ''}
-      ${doors.length ? `<div class="sec">${ic('door')}Doors &amp; windows<em>${openDoors.length ? `${openDoors.length} open` : 'All closed'}</em></div><div class="chips">${doors.map(d => `<span class="chip ${d.st === 'on' ? 'hot' : ''}">${ic(d.st === 'on' ? (/window/i.test(d.name) ? 'window-open-variant' : 'door-open') : (/window/i.test(d.name) ? 'window-closed-variant' : 'door-closed'))}${esc(d.name)}${d.st === 'on' ? ` <small>open ${ago(d.changed)}</small>` : ''}</span>`).join('')}</div>` : ''}
-      ${motion.length ? `<div class="sec">${ic('motion-sensor')}Motion<em>${moving.length ? `${moving.length} now` : 'All quiet'}</em></div><div class="chips">${motion.map(m => `<span class="chip ${m.st === 'on' ? 'mo' : ''}">${ic(m.st === 'on' ? 'motion-sensor' : 'motion-sensor-off')}${esc(m.name)} <small>${m.st === 'on' ? 'now' : ago(m.changed)}</small></span>`).join('')}</div>` : ''}
-      ${codes.length ? `<div class="sec">${ic('dialpad')}Door codes<em>${codes.filter(x => this._s(x.enabled)?.state === 'on').length} on</em></div><div class="codes">${codes.map((x, i) => {
+      }).join('')}</div>` : ''}`);
+    renderSection('doors', `${doors.length ? `<div class="sec">${ic('door')}Doors &amp; windows<em>${openDoors.length ? `${openDoors.length} open` : 'All closed'}</em></div><div class="chips">${doors.map(d => `<span class="chip ${d.st === 'on' ? 'hot' : ''}">${ic(d.st === 'on' ? (/window/i.test(d.name) ? 'window-open-variant' : 'door-open') : (/window/i.test(d.name) ? 'window-closed-variant' : 'door-closed'))}${esc(d.name)}${d.st === 'on' ? ` <small>open ${ago(d.changed)}</small>` : ''}</span>`).join('')}</div>` : ''}`);
+    renderSection('motion', `${motion.length ? `<div class="sec">${ic('motion-sensor')}Motion<em>${moving.length ? `${moving.length} now` : 'All quiet'}</em></div><div class="chips">${motion.map(m => `<span class="chip ${m.st === 'on' ? 'mo' : ''}">${ic(m.st === 'on' ? 'motion-sensor' : 'motion-sensor-off')}${esc(m.name)} <small>${m.st === 'on' ? 'now' : ago(m.changed)}</small></span>`).join('')}</div>` : ''}`);
+    renderSection('codes', `${codes.length ? `<div class="sec">${ic('dialpad')}Door codes<em>${codes.filter(x => this._s(x.enabled)?.state === 'on').length} on</em></div><div class="codes">${codes.map((x, i) => {
         const on = this._s(x.enabled)?.state === 'on', nm = this._s(x.name_entity)?.state || x.name || `Code ${i + 1}`, pin = this._s(x.pin)?.state || '';
         const used = this._s(x.used)?.state, usedTxt = used && !DEAD.includes(used) ? `used ${ago(used)}` : 'never used';
         const show = this._reveal.has(i), ed = this._edit[i] != null, err = this._codeErr[i];
@@ -8032,7 +8036,7 @@ class OneStopSecurityCard extends HTMLElement {
           <div class="r2">${ed ? `<input class="pin" inputmode="numeric" pattern="[0-9]*" maxlength="10" placeholder="New PIN" value="${esc(this._edit[i])}" data-in="${i}" aria-label="New PIN for ${esc(nm)}"><button class="ib pri" data-save="${i}" aria-label="Save">${ic('check')}</button><button class="ib" data-cancel="${i}" aria-label="Cancel">${ic('close')}</button>`
             : `<button class="pin" data-eye="${i}" aria-label="${show ? 'Hide' : 'Show'} PIN"><span>${pin ? esc(show ? pin : pin.replace(/./g, '•')) : 'No PIN set'}</span>${ic(show ? 'eye-off-outline' : 'eye-outline')}</button><button class="ib" data-edit="${i}" aria-label="Change PIN">${ic('pencil-outline')}</button>`}</div>
           ${err ? `<div class="cerr">${esc(err)}</div>` : ''}</div>`; }).join('')}</div>` : ''}
-    `;
+`);
     R.querySelectorAll('[data-code]').forEach(b => b.addEventListener('click', () => { b.classList.toggle('on'); this._hass.callService('switch', 'toggle', { entity_id: b.dataset.code }); }));
     R.querySelectorAll('[data-eye]').forEach(b => b.addEventListener('click', () => { const i = +b.dataset.eye; this._reveal.has(i) ? this._reveal.delete(i) : this._reveal.add(i); this._sig = null; this._render(); }));
     R.querySelectorAll('[data-edit]').forEach(b => b.addEventListener('click', () => { const i = +b.dataset.edit; this._edit = { ...this._edit, [i]: '' }; delete this._codeErr[i]; this._sig = null; this._render(); R.querySelector(`[data-in="${i}"]`)?.focus(); }));
@@ -8184,9 +8188,36 @@ class OneStopSecurityCard extends HTMLElement {
 class OneStopSecurityCardEditor extends HTMLElement {
   setConfig(c) { this._config = { ...c }; this._draw(); }
   set hass(h) { this._hass = h; if (this._form) this._form.hass = h; else this._draw(); }
+  _emit(out) {
+    this._config = out;
+    this._drawOrder();
+    this.dispatchEvent(new CustomEvent('config-changed', { detail: { config: out }, bubbles: true, composed: true }));
+  }
+  _drawOrder() {
+    const order = sectionOrder(this._config.section_order);
+    const signature = JSON.stringify([order, !!this._config.section_order]);
+    if (signature === this._orderSignature) return;
+    this._orderSignature = signature;
+    this._orderPanel.innerHTML = `<style>.os-section-row{display:flex;align-items:center;gap:8px;margin:4px 0}.os-section-row span{flex:1}.os-section-row button{min-width:44px;min-height:44px;border:1px solid var(--divider-color,#888);border-radius:8px;background:var(--secondary-background-color);color:var(--primary-text-color);font-size:18px}.os-section-row button:disabled{opacity:.35}</style><strong>Section order</strong><div style="font-size:.9em;color:var(--secondary-text-color);margin:4px 0 8px">Move sections up or down. Only configured sections appear on the card.</div>${order.map((key, i) => `<div class="os-section-row"><span>${esc(SECTIONS[key])}</span>${[-1,1].map(dir => `<button type="button" data-key="${key}" data-move="${dir}" aria-label="Move ${esc(SECTIONS[key])} ${dir < 0 ? 'up' : 'down'}" ${i + dir < 0 || i + dir >= order.length ? 'disabled' : ''}>${dir < 0 ? '↑' : '↓'}</button>`).join('')}</div>`).join('')}<button type="button" data-reset ${this._config.section_order ? '' : 'disabled'}>Reset to default</button>`;
+  }
   _draw() {
     if (!this._hass || !this._config) return;
     if (!this._form) {
+      this._orderPanel = document.createElement('div');
+      this._orderPanel.dataset.sectionOrder = '';
+      this._orderPanel.style.marginBottom = '16px';
+      this._orderPanel.addEventListener('click', e => {
+        const b = e.target.closest('button');
+        if (!b || b.disabled) return;
+        const out = { ...this._config };
+        if (b.hasAttribute('data-reset')) { delete out.section_order; this._emit(out); return; }
+        const order = sectionOrder(out.section_order), key = b.dataset.key, dir = Number(b.dataset.move), i = order.indexOf(key), j = i + dir;
+        if (i < 0 || ![-1,1].includes(dir) || j < 0 || j >= order.length) return;
+        [order[i], order[j]] = [order[j], order[i]];
+        this._emit({ ...out, section_order: order });
+        (this._orderPanel.querySelector(`[data-key="${key}"][data-move="${dir}"]:not(:disabled)`) || this._orderPanel.querySelector(`[data-key="${key}"]:not(:disabled)`))?.focus();
+      });
+      this.appendChild(this._orderPanel);
       this._form = document.createElement('ha-form');
       this._form.computeLabel = s => ({ title: 'Title', alarm: 'Alarm panel', locks: 'Locks', garage_doors: 'Garage doors', doors: 'Doors & windows', motion: 'Motion sensors', cameras: 'Cameras', camera_layout: 'Camera layout', talk_text: 'Two-way talk through Scrypted, one per line: camera.entity = Scrypted device id', show_codes: 'Show door codes button (Lock Code Manager)', camera_refresh: 'Camera picture refresh (seconds)' }[s.name] || s.name);
       this._form.addEventListener('value-changed', e => {
@@ -8197,7 +8228,8 @@ class OneStopSecurityCardEditor extends HTMLElement {
         if (out.garage_doors) { const previous = Array.isArray(this._config.garage_doors) ? this._config.garage_doors : []; out.garage_doors = out.garage_doors.map(id => previous.find(g => g?.entity === id) ?? id); }
         if (v.show_codes === false) out.codes = false; else if (Array.isArray(this._config.codes)) out.codes = this._config.codes;
         if (this._config.lock_doors) out.lock_doors = this._config.lock_doors;
-        this._config = out; this.dispatchEvent(new CustomEvent('config-changed', { detail: { config: out }, bubbles: true, composed: true }));
+        if (this._config.section_order) out.section_order = sectionOrder(this._config.section_order);
+        this._emit(out);
       });
       this.appendChild(this._form);
     }
@@ -8216,6 +8248,7 @@ class OneStopSecurityCardEditor extends HTMLElement {
     ];
     const c = this._config, ids = k => (c[k] || []).map(x => typeof x === 'string' ? x : x.entity);
     this._form.data = { ...c, locks: ids('locks'), garage_doors: Array.isArray(c.garage_doors) ? ids('garage_doors') : [], doors: ids('doors'), motion: ids('motion'), cameras: ids('cameras'), show_codes: c.codes !== false, talk_text: (c.cameras || []).filter(x => x && x.scrypted).map(x => `${x.entity} = ${x.scrypted}`).join('\n') };
+    this._drawOrder();
   }
 }
 if (!customElements.get(TAG)) customElements.define(TAG, OneStopSecurityCard);

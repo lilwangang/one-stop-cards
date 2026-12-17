@@ -86,6 +86,8 @@ Everything security in one card: the alarm with Home / Away / Night buttons (key
 
 Use **Garage doors** in the visual editor to add one or more openers or status-only garage door sensors. For openers, **Controls** opens Home Assistant's native controls without moving the door on the first tap.
 
+Use **Section order** in the visual editor to move whole sections up or down. The title and status stay at the top. **Reset to default** restores the original order.
+
 ```yaml
 type: custom:one-stop-security-card
 alarm: alarm_control_panel.alarmo
