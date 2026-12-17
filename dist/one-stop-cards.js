@@ -7808,7 +7808,7 @@ console.info(`%c ONE STOP SMOKER %c ${VERSION} `, 'color:#fff;background:#b45309
  */
 (() => {
 'use strict';
-const VERSION = '2.3.0';
+const VERSION = '2.4.0';
 const TAG = 'one-stop-security-card';
 const EDITOR_TAG = TAG + '-editor';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -7980,14 +7980,22 @@ class OneStopSecurityCard extends HTMLElement {
     const doors = this._list('doors').map(d => ({ ...d, st: this._s(d.entity)?.state, name: d.name || this._label(d.entity), changed: this._s(d.entity)?.last_changed }));
     const motion = this._list('motion').map(d => ({ ...d, st: this._s(d.entity)?.state, name: d.name || this._label(d.entity), changed: this._s(d.entity)?.last_changed }));
     const cams = this._list('cameras');
+    const garages = (Array.isArray(c.garage_doors) ? this._list('garage_doors') : []).filter(g => /^(cover|binary_sensor)\.[a-z0-9_]+$/.test(g.entity)).map(g => {
+      const s = this._s(g.entity), cover = g.entity.startsWith('cover.');
+      const st = cover ? s?.state : ({ on: 'open', off: 'closed' })[s?.state];
+      return { ...g, name: g.name || s?.attributes?.friendly_name || g.entity, st: ['open', 'closed', 'opening', 'closing'].includes(st) ? st : 'unavailable', cover };
+    });
+    const garageAlerts = [
+      ['open', 'open'], ['opening', 'opening'], ['closing', 'closing'], ['unavailable', 'unavailable'],
+    ].map(([state, label]) => { const n = garages.filter(g => g.st === state).length; return n ? `${n} garage ${n === 1 ? 'door' : 'doors'} ${label}` : ''; }).filter(Boolean);
     const openDoors = doors.filter(d => d.st === 'on'), unlocked = locks.filter(l => l.st && !['locked', ...DEAD].includes(l.st)), moving = motion.filter(m => m.st === 'on');
     const codes = this._codes();
-    const sig = JSON.stringify([ast, al?.attributes?.open_sensors, locks.map(l => [l.st, l.door, l.bat]), doors.map(d => d.st), motion.map(m => [m.st, Math.floor((Date.now() - new Date(m.changed)) / 60000)]), cams, this._confirm, codes.map(x => [this._s(x.enabled)?.state, this._s(x.name_entity)?.state, this._s(x.pin)?.state, this._s(x.used)?.state]), [...this._reveal], Object.keys(this._edit), this._codeErr]);
+    const sig = JSON.stringify([ast, al?.attributes?.open_sensors, locks.map(l => [l.st, l.door, l.bat]), doors.map(d => d.st), garages, motion.map(m => [m.st, Math.floor((Date.now() - new Date(m.changed)) / 60000)]), cams, this._confirm, codes.map(x => [this._s(x.enabled)?.state, this._s(x.name_entity)?.state, this._s(x.pin)?.state, this._s(x.used)?.state]), [...this._reveal], Object.keys(this._edit), this._codeErr]);
     if (sig === this._sig) return;
     if (this._sig && Object.keys(this._edit || {}).length && this.shadowRoot.activeElement?.matches?.('input[data-in]')) return;   // keep the PIN box steady while typing
     this._sig = sig;
-    const problems = [unlocked.length ? `${unlocked.length} unlocked` : '', openDoors.length ? `${openDoors.length} open` : ''].filter(Boolean);
-    const status = problems.length ? problems.join(' · ') : [locks.length ? 'All locked' : '', doors.length ? 'doors closed' : ''].filter(Boolean).join(' · ') || 'All good';
+    const problems = [unlocked.length ? `${unlocked.length} unlocked` : '', openDoors.length ? `${openDoors.length} open` : '', ...garageAlerts].filter(Boolean);
+    const status = problems.length ? problems.join(' · ') : [locks.length ? 'All locked' : '', doors.length ? 'doors closed' : '', garages.length ? 'Garage doors closed' : ''].filter(Boolean).join(' · ') || 'All good';
     const f = al?.attributes?.supported_features || 0, armed = ast && ast.startsWith('armed');
     const modes = [[AF.HOME, 'arm_home', 'armed_home', 'home', 'Home'], [AF.AWAY, 'arm_away', 'armed_away', 'shield-lock', 'Away'], [AF.NIGHT, 'arm_night', 'armed_night', 'weather-night', 'Night'], [AF.VACATION, 'arm_vacation', 'armed_vacation', 'airplane', 'Vacation']].filter(m => f & m[0]);
     const buttons = armed || ['arming', 'pending', 'triggered'].includes(ast) ? [['disarm', null, 'shield-off', 'Disarm', 'dis']] : modes.map(m => [m[1], m[2], m[3], m[4], ast === m[2] ? 'on' : '']);
@@ -8010,6 +8018,10 @@ class OneStopSecurityCard extends HTMLElement {
         return `<div class="lk ${dead ? 'dead' : busy ? 'busy' : locked ? '' : 'open'}"><div class="top"><span class="i">${ic(dead ? 'lock-question' : busy ? 'lock-clock' : locked ? 'lock' : 'lock-open-variant')}</span><div class="n"><b>${esc(l.name)}</b><span>${word} · ${ago(l.changed)}</span></div></div>
           ${l.door || l.bat ? `<div class="meta">${l.door ? `<span class="${l.door === 'on' ? 'warn' : ''}">${ic(l.door === 'on' ? 'door-open' : 'door-closed')}${l.door === 'on' ? 'Door open' : 'Door closed'}</span>` : ''}${l.bat && !DEAD.includes(l.bat) ? `<span class="${+l.bat < 20 ? 'warn' : ''}">${ic(+l.bat < 20 ? 'battery-alert' : 'battery')}${Math.round(+l.bat)}%</span>` : ''}</div>` : ''}
           ${dead ? '' : `<button class="go ${sure ? 'sure' : ''}" data-lock="${esc(l.entity)}">${ic(locked ? 'lock-open-variant-outline' : 'lock')}${locked ? (sure ? 'Tap again to unlock' : 'Unlock') : 'Lock'}</button>`}</div>`; }).join('')}</div>` : ''}
+      ${garages.length ? `<div class="sec">${ic('garage')}Garage doors</div><div class="locks">${garages.map(g => {
+        const [label, icon, cls] = { open: ['Open', 'garage-open', 'open'], closed: ['Closed', 'garage', ''], opening: ['Opening…', 'garage-open', 'busy'], closing: ['Closing…', 'garage-alert', 'busy'], unavailable: ['Unavailable', 'garage-alert', 'dead'] }[g.st];
+        return `<div class="lk ${cls}"><div class="top"><span class="i">${ic(icon)}</span><div class="n"><b>${esc(g.name)}</b><span>${label}</span></div></div>${g.cover && g.st !== 'unavailable' ? `<button class="go" data-garage="${esc(g.entity)}" aria-label="Controls for ${esc(g.name)}">${ic('tune-variant')}Controls</button>` : ''}</div>`;
+      }).join('')}</div>` : ''}
       ${doors.length ? `<div class="sec">${ic('door')}Doors &amp; windows<em>${openDoors.length ? `${openDoors.length} open` : 'All closed'}</em></div><div class="chips">${doors.map(d => `<span class="chip ${d.st === 'on' ? 'hot' : ''}">${ic(d.st === 'on' ? (/window/i.test(d.name) ? 'window-open-variant' : 'door-open') : (/window/i.test(d.name) ? 'window-closed-variant' : 'door-closed'))}${esc(d.name)}${d.st === 'on' ? ` <small>open ${ago(d.changed)}</small>` : ''}</span>`).join('')}</div>` : ''}
       ${motion.length ? `<div class="sec">${ic('motion-sensor')}Motion<em>${moving.length ? `${moving.length} now` : 'All quiet'}</em></div><div class="chips">${motion.map(m => `<span class="chip ${m.st === 'on' ? 'mo' : ''}">${ic(m.st === 'on' ? 'motion-sensor' : 'motion-sensor-off')}${esc(m.name)} <small>${m.st === 'on' ? 'now' : ago(m.changed)}</small></span>`).join('')}</div>` : ''}
       ${codes.length ? `<div class="sec">${ic('dialpad')}Door codes<em>${codes.filter(x => this._s(x.enabled)?.state === 'on').length} on</em></div><div class="codes">${codes.map((x, i) => {
@@ -8035,6 +8047,7 @@ class OneStopSecurityCard extends HTMLElement {
     }));
     R.querySelectorAll('[data-arm]').forEach(b => b.addEventListener('click', () => this._arm(b.dataset.arm)));
     R.querySelectorAll('[data-lock]').forEach(b => b.addEventListener('click', () => this._lock(b.dataset.lock)));
+    R.querySelectorAll('[data-garage]').forEach(b => b.addEventListener('click', () => this.dispatchEvent(new CustomEvent('hass-more-info', { detail: { entityId: b.dataset.garage }, bubbles: true, composed: true }))));
     R.querySelectorAll('[data-a=codes]').forEach(b => b.addEventListener('click', () => this._codesSheet()));
   }
   /* ----- live cameras: one big live view, tabs to switch; only the chosen camera streams ----- */
@@ -8175,12 +8188,13 @@ class OneStopSecurityCardEditor extends HTMLElement {
     if (!this._hass || !this._config) return;
     if (!this._form) {
       this._form = document.createElement('ha-form');
-      this._form.computeLabel = s => ({ title: 'Title', alarm: 'Alarm panel', locks: 'Locks', doors: 'Doors & windows', motion: 'Motion sensors', cameras: 'Cameras', camera_layout: 'Camera layout', talk_text: 'Two-way talk through Scrypted, one per line: camera.entity = Scrypted device id', show_codes: 'Show door codes button (Lock Code Manager)', camera_refresh: 'Camera picture refresh (seconds)' }[s.name] || s.name);
+      this._form.computeLabel = s => ({ title: 'Title', alarm: 'Alarm panel', locks: 'Locks', garage_doors: 'Garage doors', doors: 'Doors & windows', motion: 'Motion sensors', cameras: 'Cameras', camera_layout: 'Camera layout', talk_text: 'Two-way talk through Scrypted, one per line: camera.entity = Scrypted device id', show_codes: 'Show door codes button (Lock Code Manager)', camera_refresh: 'Camera picture refresh (seconds)' }[s.name] || s.name);
       this._form.addEventListener('value-changed', e => {
         const v = { ...e.detail.value }, out = { type: this._config.type };
         for (const [k, x] of Object.entries(v)) if (!['show_codes', 'talk_text'].includes(k) && x !== '' && x != null && !(Array.isArray(x) && !x.length)) out[k] = x;
         const talk = {}; String(v.talk_text || '').split('\n').forEach(l => { const [a, b] = l.split('=').map(s => (s || '').trim()); if (a && b) talk[a] = b; });
         if (out.cameras) out.cameras = out.cameras.map(id => { const old = (this._config.cameras || []).find(c => (c.entity || c) === id); const o = { ...(typeof old === 'object' ? old : {}), entity: id }; if (talk[id]) o.scrypted = talk[id]; else delete o.scrypted; return Object.keys(o).length === 1 ? id : o; });
+        if (out.garage_doors) { const previous = Array.isArray(this._config.garage_doors) ? this._config.garage_doors : []; out.garage_doors = out.garage_doors.map(id => previous.find(g => g?.entity === id) ?? id); }
         if (v.show_codes === false) out.codes = false; else if (Array.isArray(this._config.codes)) out.codes = this._config.codes;
         if (this._config.lock_doors) out.lock_doors = this._config.lock_doors;
         this._config = out; this.dispatchEvent(new CustomEvent('config-changed', { detail: { config: out }, bubbles: true, composed: true }));
@@ -8192,6 +8206,7 @@ class OneStopSecurityCardEditor extends HTMLElement {
     this._form.schema = [
       { type: 'grid', name: '', schema: [{ name: 'title', selector: { text: {} } }, { name: 'alarm', selector: { entity: { domain: 'alarm_control_panel' } } }] },
       { name: 'locks', selector: M('lock') },
+      { name: 'garage_doors', selector: { entity: { multiple: true, filter: [{ domain: 'cover', device_class: 'garage' }, { domain: 'binary_sensor', device_class: 'garage_door' }] } } },
       { name: 'doors', selector: M('binary_sensor', ['door', 'window', 'opening', 'garage_door']) },
       { name: 'motion', selector: M('binary_sensor', ['motion', 'occupancy', 'presence']) },
       { name: 'cameras', selector: M('camera') },
@@ -8200,7 +8215,7 @@ class OneStopSecurityCardEditor extends HTMLElement {
       { type: 'grid', name: '', schema: [{ name: 'show_codes', selector: { boolean: {} } }, { name: 'camera_refresh', selector: { number: { min: 3, max: 120, mode: 'box' } } }] },
     ];
     const c = this._config, ids = k => (c[k] || []).map(x => typeof x === 'string' ? x : x.entity);
-    this._form.data = { ...c, locks: ids('locks'), doors: ids('doors'), motion: ids('motion'), cameras: ids('cameras'), show_codes: c.codes !== false, talk_text: (c.cameras || []).filter(x => x && x.scrypted).map(x => `${x.entity} = ${x.scrypted}`).join('\n') };
+    this._form.data = { ...c, locks: ids('locks'), garage_doors: Array.isArray(c.garage_doors) ? ids('garage_doors') : [], doors: ids('doors'), motion: ids('motion'), cameras: ids('cameras'), show_codes: c.codes !== false, talk_text: (c.cameras || []).filter(x => x && x.scrypted).map(x => `${x.entity} = ${x.scrypted}`).join('\n') };
   }
 }
 if (!customElements.get(TAG)) customElements.define(TAG, OneStopSecurityCard);

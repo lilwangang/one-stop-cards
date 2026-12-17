@@ -84,6 +84,8 @@ probes:
 ### One Stop - Security card
 Everything security in one card: the alarm with Home / Away / Night buttons (keypad pop-up if your alarm needs a code), each lock with its door sensor and battery (unlock asks for a second tap), doors and windows, motion, and live cameras at the top, all visible at once (or one at a time with tabs: `camera_layout: tabs`). Cameras set up in Scrypted (`scrypted: <device id>`) get **Talk** and **Sound** buttons for two-way audio; others play Home Assistant's live view. If you use Lock Code Manager, a **Door codes** section lists each code with an on/off switch, its PIN (tap to show) and a pencil to change it right there.
 
+Use **Garage doors** in the visual editor to add one or more openers or status-only garage door sensors. For openers, **Controls** opens Home Assistant's native controls without moving the door on the first tap.
+
 ```yaml
 type: custom:one-stop-security-card
 alarm: alarm_control_panel.alarmo
