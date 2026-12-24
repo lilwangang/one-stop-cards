@@ -154,6 +154,7 @@ class OneStopRollerShadeCard extends HTMLElement {
     el.addEventListener('pointerup', end); el.addEventListener('pointercancel', () => { start = null; el.classList.remove('drag'); this._update(); });
   }
   _show(el, p, st, target) {
+    el.dataset.position = p == null ? 'Slide' : p + '%';
     el.style.setProperty('--p', `${this._cfg.right_closes !== false ? 100 - (p ?? 0) : (p ?? 0)}%`); el.style.setProperty('--hem', p > 2 && p < 100 ? 1 : 0);
     el.classList.toggle('dead', dead(st));
     const s = el.querySelector('[data-st]');

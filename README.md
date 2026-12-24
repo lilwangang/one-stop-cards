@@ -2,6 +2,8 @@
 
 Dashboard cards by **One Stop Smart Homes**. Every card works on its own (no other add-ons needed) and every option is set from the visual card editor, in plain words.
 
+**Sliders:** Hold a One Stop slider for 150 ms, then drag to adjust. Quick taps won’t set the value. Keyboard controls are unchanged.
+
 ## Cards
 
 ### One Stop - Room Lights card

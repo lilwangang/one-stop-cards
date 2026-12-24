@@ -1,10 +1,10 @@
 /*!
  * One Stop – Hold to slide
- * Every slider on the dashboard has to be pressed and held (about half a second) before it moves,
+ * Hold One Stop sliders for 150 ms before dragging,
  * so scrolling past a slider with a finger never changes anything.
  * Covers One Stop cards, Home Assistant's own sliders (tile features, more-info) and any native
  * range slider inside other cards. Bubble Card sliders already work this way and are left alone.
- * Mouse use on a computer is unaffected. Turn off on a device with:
+ * Other cards retain their existing mouse behaviour. Turn off on a device with:
  *   localStorage.setItem('one-stop-hold-to-slide', 'off')
  */
 (() => {
@@ -31,12 +31,86 @@ function guardRoot(root) {                      // native sliders: swallow value
 }
 const glow = (el, on) => { try { el.style.filter = on ? 'brightness(1.25) drop-shadow(0 0 6px rgba(255,255,255,.35))' : ''; } catch (e) {} };
 
+// One Stop tracks use the shorter hold for both touch and mouse. The
+// existing touch guard below still handles sliders outside these cards.
+let press;
+function endPress(cancel) {
+  const p = press;
+  if (!p) return;
+  press = null;
+  clearTimeout(p.timer);
+  p.tip.remove();
+  if (p.started && cancel) {
+    p.el.dispatchEvent(new PointerEvent('pointercancel', p.init));
+  } else if (p.started && p.native) {
+    p.el.dispatchEvent(new Event('change', { bubbles: true, composed: true }));
+  }
+  if (p.el.hasPointerCapture(p.id)) p.el.releasePointerCapture(p.id);
+}
+function startPress(e, el) {
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  if (press) return;
+  const init = { bubbles: true, composed: true, cancelable: true, pointerId: e.pointerId,
+    pointerType: e.pointerType, isPrimary: true, clientX: e.clientX, clientY: e.clientY, buttons: 1 };
+  const p = press = { el, init, id: e.pointerId, native: isRange(el), tip: document.createElement('output') };
+  try { el.setPointerCapture(p.id); } catch { /* synthetic pointer */ }
+  p.timer = setTimeout(() => {
+    if (!el.isConnected) return endPress(true);
+    p.ready = true;
+    const r = el.getBoundingClientRect();
+    p.tip.style.cssText = `position:fixed;pointer-events:none;z-index:2147483647;left:${r.left+r.width/2}px;top:${Math.max(2,r.top-34)}px;transform:translateX(-50%);padding:6px 14px;border-radius:16px;background:var(--primary-text-color,#eee);color:var(--primary-background-color,#222);font:bold 14px system-ui`;
+    p.tip.textContent = label(p);
+    document.body.append(p.tip);
+  }, 150);
+}
+function label({el, native}) {
+  if (native) return el.value + (el.max === '100' && !Number(el.min) ? '%' : '');
+  if (el.hasAttribute('data-bar') && el.dataset.position) return el.dataset.position;
+  return el.querySelector('[data-pct],[data-v]')?.textContent || el.getAttribute('aria-valuetext') || el.style.getPropertyValue('--p') || 'Slide';
+}
+window.addEventListener('pointermove', e => {
+  const p = press;
+  if (!p || p.id !== e.pointerId) return;
+  const {el, init} = p;
+  const d = Math.hypot(e.clientX-init.clientX, e.clientY-init.clientY);
+  if (!p.ready && d > MOVE_PX) clearTimeout(p.timer);
+  if (!p.ready || (!p.started && d < 2)) { e.stopImmediatePropagation(); return; }
+  if (!el.isConnected) return endPress(true);
+  if (!p.started) {
+    p.started = true;
+    const down = new PointerEvent('pointerdown', init);
+    down.__osPass = true;
+    el.dispatchEvent(down);
+  }
+  if (p.native) {
+    const r = el.getBoundingClientRect(), lo = Number(el.min || 0), hi = Number(el.max || 100);
+    const f = (e.clientX-r.left) / Math.max(1, r.width);
+    el.value = lo + (getComputedStyle(el).direction === 'rtl' ? 1-f : f) * (hi-lo);
+    el.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+    p.tip.textContent = label(p);
+  } else requestAnimationFrame(() => { p.tip.textContent = label(p); });
+}, true);
+for (const type of ['pointerup','pointercancel','lostpointercapture']) {
+  window.addEventListener(type, e => {
+    if (press?.id !== e.pointerId) return;
+    if (!press.started || type === 'pointercancel') e.stopImmediatePropagation();
+    endPress(type !== 'pointerup');
+  }, true);
+}
+window.addEventListener('blur', () => endPress(true));
+
 window.addEventListener('pointerdown', e => {
-  if (e.__osPass || off() || e.pointerType === 'mouse' || !e.isPrimary) return;
+  if (e.__osPass || off() || !e.isPrimary) return;
   const path = e.composedPath();
   if (path.some(n => n.tagName === 'BUBBLE-CARD')) return;           // Bubble Card already needs a hold
   const el = path.find(n => n.nodeType === 1 && (isRange(n) || n.matches?.(CUSTOM)));
   if (!el || el.disabled) return;
+  if (path.some(n => n.localName?.startsWith('one-stop-') && !n.localName.endsWith('-editor'))) {
+    if (!e.button) startPress(e, el);
+    return;
+  }
+  if (e.pointerType === 'mouse') return;
   if (g?.timer) clearTimeout(g.timer);
   const native = isRange(el);
   g = { el, native, x: e.clientX, y: e.clientY, armed: false, ended: false, until: 0, v: native ? el.value : null };
@@ -2096,6 +2170,7 @@ class OneStopRollerShadeCard extends HTMLElement {
     el.addEventListener('pointerup', end); el.addEventListener('pointercancel', () => { start = null; el.classList.remove('drag'); this._update(); });
   }
   _show(el, p, st, target) {
+    el.dataset.position = p == null ? 'Slide' : p + '%';
     el.style.setProperty('--p', `${this._cfg.right_closes !== false ? 100 - (p ?? 0) : (p ?? 0)}%`); el.style.setProperty('--hem', p > 2 && p < 100 ? 1 : 0);
     el.classList.toggle('dead', dead(st));
     const s = el.querySelector('[data-st]');
