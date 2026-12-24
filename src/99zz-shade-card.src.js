@@ -74,7 +74,7 @@
   const tag = 'one-stop-shade-card',
     esc = (x) => String(x).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;');
   const icon = (k) =>
-    `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="${{ up: 'M5 15l7-7 7 7', down: 'M5 9l7 7 7-7', stop: 'M6 6h12v12H6z', back: 'M15 5l-7 7 7 7', shade: 'M3 4h18v3H3zM5 7v10h14V7M9 20h6M12 17v3M6 11h12' }[k]}" ${k === 'stop' ? 'fill="currentColor"' : ''}/></svg>`;
+    `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="${{ closed: 'M2 3h20v3H2zM4 6v15M20 6v15M8 9h8M8 13h8M8 17h8M8 21h8', opened: 'M2 3h20v3H2zM4 6v15M20 6v15M8 10h8', pause: 'M7 5h2v14H7zM15 5h2v14h-2z', up: 'M5 15l7-7 7 7', down: 'M5 9l7 7 7-7', stop: 'M6 6h12v12H6z', back: 'M15 5l-7 7 7 7', shade: 'M3 4h18v3H3zM5 7v10h14V7M9 20h6M12 17v3M6 11h12' }[k]}" ${k === 'stop' ? 'fill="currentColor"' : ''}/></svg>`;
   class Editor extends HTMLElement {
     constructor() {
       super();
@@ -83,14 +83,20 @@
       this.f.computeLabel = (s) =>
         ({
           ...glassOptions,
+          temperature: 'Room temperature',
+          humidity: 'Room humidity',
           name: 'Room name',
           entities: 'Shades',
           title_size: 'Heading',
           label_size: 'Shade name and position',
           icon_size: 'Shade icon',
+          slider_layout: 'Slider layout',
           presets: 'Show 25%, 50% and 75% presets',
         })[s.name] || s.name;
       this.fields = [
+        select('slider_layout', { group: 'All shades + dropdown', individual: 'Individual shades only' }),
+        { name: 'temperature', selector: { entity: { domain: 'sensor', device_class: 'temperature' } } },
+        { name: 'humidity', selector: { entity: { domain: 'sensor', device_class: 'humidity' } } },
         { name: 'name', selector: { text: {} } },
         { name: 'entities', selector: { entity: { domain: 'cover', multiple: true } } },
         { name: 'presets', selector: { boolean: {} } },
@@ -124,6 +130,7 @@
         off_background: 'theme',
         glass_mode: 'auto',
         on_glow: 'normal',
+        slider_layout: 'group',
         presets: true,
         title_size: 20,
         label_size: 16,
@@ -160,6 +167,7 @@
     }
     setConfig(c) {
       if (c.entities != null && !Array.isArray(c.entities)) throw new Error('Choose a list of shades');
+      if (this.c?.slider_layout !== c.slider_layout) this.expanded = c.slider_layout === 'individual';
       this.c = c;
       this.drag = false;
       this.error = '';
@@ -194,7 +202,20 @@
         }),
         single = this.selected != null,
         list = single ? [rows[this.selected]] : rows;
-      const sig = JSON.stringify([rows, this.selected, c, this.error]);
+      const position = list.filter((x) => x.p != null),
+        total = position.length ? Math.round(position.reduce((v, x) => v + x.p, 0) / position.length) : null;
+      const master = {
+        i: -1,
+        id: 'all',
+        p: total,
+        name: 'All shades',
+        bits: list.some((x) => x.bits & 4) ? 4 : 0,
+      };
+      const temp = this.h.states[c.temperature]?.state,
+        rh = this.h.states[c.humidity]?.state;
+      const individual = !single && c.slider_layout === 'individual';
+      const tracks = single ? list : [...(individual ? [] : [master]), ...(this.expanded ? rows : [])];
+      const sig = JSON.stringify([temp, rh, this.expanded, rows, this.selected, c, this.error]);
       if (this.sig === sig) return;
       this.sig = sig;
       const action = (key, bit, name, targets = list) =>
@@ -202,9 +223,9 @@
           ? `<button data-act="${bit}" data-index="${targets === list ? '' : targets[0].i}" aria-label="${name}">${icon(key)}</button>`
           : '';
       const line = (x) =>
-        `<section><div class="track" style="--p:${Number(x.p) || 0}%"><button class="name" data-pick="${x.i}" ${single ? 'disabled' : ''}>${single ? 'Position' : x.name}</button><b>${x.p == null ? (x.state === 'unavailable' ? 'Offline' : '—') : x.p + '%'}</b>${x.bits & 4 ? `<input data-shade="${x.id}" type="range" min="0" max="100" value="${Number(x.p) || 0}" aria-label="${x.name}"><div class="hold" data-hold-slide aria-valuetext="${Number(x.p) || 0}%"></div>` : ''}</div>${single ? '' : action('stop', 8, 'Stop ' + x.name, [x])}</section>`;
+        `<section><div class="track" style="--p:${Number(x.p) || 0}%"><button class="name" data-pick="${x.i}" ${single ? 'disabled' : ''}>${x.i === -1 ? icon('shade') : ''}${single ? 'Position' : x.name}</button><b>${x.p == null ? (x.state === 'unavailable' ? 'Offline' : '—') : x.p + '%'}</b>${x.bits & 4 ? `<input data-shade="${x.id}" type="range" min="0" max="100" value="${Number(x.p) || 0}" aria-label="${x.name}"><div class="hold" data-hold-slide aria-valuetext="${Number(x.p) || 0}%"></div>` : ''}</div>${single || x.i === -1 ? '' : action('stop', 8, 'Stop ' + x.name, [x])}</section>`;
       const focused = this.shadowRoot.activeElement?.dataset?.shade;
-      this.shadowRoot.innerHTML = `<style>:host{display:block}ha-card{display:block;border-radius:22px;padding:16px;color:var(--primary-text-color);font:600 ${+c.label_size || 16}px var(--primary-font-family,system-ui);user-select:none}header,section,footer,.track,nav{display:flex;align-items:center;gap:8px}section,footer,nav{margin-top:12px}button,.symbol{box-sizing:border-box;background:color-mix(in srgb,currentColor 9%,transparent);color:inherit;border:1px solid color-mix(in srgb,currentColor 16%,transparent);border-radius:14px;min-width:44px;height:46px;display:grid;place-items:center;font:inherit;cursor:pointer}button:active{transform:scale(.96)}.symbol{color:rgb(${rgb(c.glass_rgb) || '255,191,116'});cursor:default}.symbol svg{width:${+c.icon_size || 26}px;height:auto}header div{flex:1;font-size:${+c.title_size || 20}px;overflow-wrap:anywhere}small{display:block;font-size:14px;font-weight:500;opacity:.84;margin-top:2px}.track{flex:1;min-width:0;position:relative;min-height:52px;justify-content:space-between;border-radius:15px;background:linear-gradient(90deg,rgba(${rgb(c.glass_rgb) || '255,158,60'},.57) var(--p),rgba(160,160,160,.22) var(--p));padding:0 14px}.name{padding:0;background:none;border:none;text-align:left;overflow-wrap:anywhere;display:block;height:auto;min-width:0}input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;touch-action:pan-y;cursor:ew-resize;pointer-events:none}.hold{position:absolute;inset:0;z-index:2;touch-action:pan-y;cursor:ew-resize}.track:focus-within{outline:2px solid currentColor}footer button,nav button{flex:1}footer button{height:42px;font-size:15px}nav button{display:flex;justify-content:center;gap:5px;font-size:14px}em{font-style:normal;font-size:30px}header button{border:0}p{margin-bottom:0}</style><ha-card data-active="${list.some((x) => x.p > 0 || x.state === 'open' || x.state === 'opening')}"><header>${single && rows.length > 1 ? `<button data-back aria-label="Back to room">${icon('back')}</button>` : `<span class="symbol">${icon('shade')}</span>`}<div>${single ? list[0].name : esc(c.name || 'Shades')}<small>${single ? esc(c.name || 'Shades') : rows.length ? rows.length + ' shades' : 'Choose shades in the editor'}</small></div>${single ? `<em>${list[0].p == null ? '—' : list[0].p + '%'}</em>` : ''}</header><nav>${action('up', 1, 'Open')}${action('stop', 8, 'Stop')}${action('down', 2, 'Close')}</nav>${list.map(line).join('')}${c.presets !== false && list.length && list.every((x) => x.bits & 4) ? `<footer>${[25, 50, 75].map((p) => `<button data-p="${p}">${p}%</button>`).join('')}</footer>` : ''}${this.error ? `<p role="alert">${esc(this.error)}</p>` : ''}</ha-card>`;
+      this.shadowRoot.innerHTML = `<style>:host{display:block}ha-card{display:block;border-radius:22px;padding:16px;color:var(--primary-text-color);font:600 ${+c.label_size || 16}px var(--primary-font-family,system-ui);user-select:none}header,section,footer,.track,nav{display:flex;align-items:center;gap:8px}section,footer,nav{margin-top:12px}button,.symbol{box-sizing:border-box;background:color-mix(in srgb,currentColor 9%,transparent);color:inherit;border:1px solid color-mix(in srgb,currentColor 16%,transparent);border-radius:14px;min-width:44px;height:46px;display:grid;place-items:center;font:inherit;cursor:pointer}button:active{transform:scale(.96)}.symbol{color:rgb(${rgb(c.glass_rgb) || '255,191,116'});cursor:default}.symbol svg{width:${+c.icon_size || 26}px;height:auto}header div{flex:1;font-size:${+c.title_size || 20}px;overflow-wrap:anywhere}small{display:block;font-size:14px;font-weight:500;opacity:.84;margin-top:2px}.track{flex:1;min-width:0;position:relative;min-height:52px;justify-content:space-between;border-radius:15px;background:linear-gradient(90deg,rgba(${rgb(c.glass_rgb) || '255,158,60'},.57) var(--p),rgba(160,160,160,.22) var(--p));padding:0 14px}.name{padding:0;background:none;border:none;text-align:left;overflow-wrap:anywhere;display:block;height:auto;min-width:0}input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;touch-action:pan-y;cursor:ew-resize;pointer-events:none}.hold{position:absolute;inset:0;z-index:2;touch-action:pan-y;cursor:ew-resize}.track:focus-within{outline:2px solid currentColor}footer button,nav button{flex:1}footer button{height:42px;font-size:15px}nav button{display:flex;justify-content:center;gap:5px;font-size:14px}em{font-style:normal;font-size:30px}header button{border:0}p{margin-bottom:0}ha-card{padding:14px;border-radius:24px}header button.room{display:block;padding:0;text-align:left;background:none;height:auto;font-size:inherit;font-weight:650;letter-spacing:-.4px}header .room small{text-align:left}header small{font-size:14px;letter-spacing:0;font-weight:400}.room svg{width:17px;height:17px;vertical-align:middle;opacity:.75}.climate{text-align:right;font-size:18px;font-weight:650}nav button{height:64px;flex-direction:column;gap:4px;font-weight:650;border-radius:13px}nav svg{width:26px;height:26px}nav,footer,section{margin-top:9px;gap:7px}footer button{height:44px;border-radius:13px;box-shadow:0 2px 4px #0002}.track{border-radius:24px;min-height:44px;overflow:hidden;background:#ffffff12;border:1px solid #ffffff21;isolation:isolate;text-shadow:0 1px 2px #0005}.track:before{content:'';position:absolute;inset:0 auto 0 0;width:var(--p);border-radius:inherit;background:rgba(${rgb(c.glass_rgb) || '255,185,91'},.58);z-index:-1}.name{display:flex;align-items:center;gap:8px;color:inherit;text-shadow:inherit;font-weight:650;opacity:1}.name svg{width:21px}.track b{font-weight:650}section>button{height:44px}section>button svg{width:19px}aside{border-top:1px solid #ffffff28;margin-top:13px;padding-top:3px}button{-webkit-tap-highlight-color:transparent}nav button,footer button{box-shadow:inset 0 1px 0 #ffffff18,0 2px 4px #0001}</style><ha-card data-active="${list.some((x) => x.p > 0 || x.state === 'open' || x.state === 'opening')}"><header>${single && rows.length > 1 ? `<button data-back aria-label="Back to room">${icon('back')}</button>` : ''}<div><button class="room" ${single ? 'disabled' : `data-expand aria-expanded="${!!this.expanded}"`}>${single ? list[0].name : esc(c.name || 'Shades')} ${single ? '' : icon(this.expanded ? 'up' : 'down')}<small>${total == null ? '—' : total + '% open'}</small></button></div><span class="climate">${Number.isFinite(+temp) ? esc(temp) + '°' : ''}<small>${Number.isFinite(+rh) ? esc(rh) + '% RH' : ''}</small></span></header><nav>${action('closed', 2, 'Close')}${action('pause', 8, 'Stop')}${action('opened', 1, 'Open')}</nav>${!list.length ? 'Choose shades in the editor' : individual ? tracks.map(line).join('') : line(tracks[0])}${c.presets !== false && list.length && list.every((x) => x.bits & 4) ? `<footer>${[25, 50, 75].map((p) => `<button data-p="${p}">${p}%</button>`).join('')}</footer>` : ''}${!single && !individual && this.expanded ? `<aside>${rows.map(line).join('')}</aside>` : ''}${this.error ? `<p role="alert">${esc(this.error)}</p>` : ''}</ha-card>`;
       const call = async (bit, targets, p) => {
         const ids = targets.filter((x) => x.bits & bit).map((x) => x.id);
         if (!ids.length) return;
@@ -225,13 +246,16 @@
       };
       const root = this.shadowRoot;
       paint(root.querySelector('ha-card'), c);
-      root
-        .querySelectorAll('nav button')
-        .forEach((b) => b.append(b.getAttribute('aria-label') + (single ? '' : ' all')));
+      root.querySelectorAll('nav button').forEach((b) => b.append(b.getAttribute('aria-label')));
       root.querySelector('ha-card').onclick = (e) => {
         const b = e.target.closest('button');
         if (!b) return;
         const d = b.dataset;
+        if ('expand' in d || d.pick === '-1') {
+          this.expanded = !this.expanded;
+          this.draw();
+          return;
+        }
         if (d.act) call(+d.act, d.index === '' ? list : [rows[+d.index]]);
         else if (d.p) call(4, list, +d.p);
         else {
@@ -242,7 +266,7 @@
       root.querySelectorAll('section').forEach((row, j) => {
         const i = row.querySelector('input');
         if (!i) return;
-        const x = list[j];
+        const x = tracks[j];
         if (focused === x.id) i.focus({ preventScroll: true });
         const ov = row.querySelector('[data-hold-slide]');
         let moved = false;
@@ -250,12 +274,12 @@
           moved = true;
           i.parentElement.style.setProperty('--p', i.value + '%');
           row.querySelector('b').textContent = i.value + '%';
-          if (single) root.querySelector('em').textContent = i.value + '%';
+          if (single || x.i === -1) root.querySelector('small').textContent = i.value + '% open';
           if (ov) ov.setAttribute('aria-valuetext', i.value + '%');
         };
         i.onchange = () => {
           this.drag = false;
-          call(4, [x], +i.value);
+          call(4, x.i === -1 ? list : [x], +i.value);
         };
         const cancel = () => {
           this.drag = false;
@@ -271,7 +295,9 @@
           ov.onpointermove = (e) => {
             if (!this.drag) return;
             const r = ov.getBoundingClientRect();
-            i.value = Math.round(Math.max(0, Math.min(100, ((e.clientX - r.left) / Math.max(1, r.width)) * 100)));
+            i.value = Math.round(
+              Math.max(0, Math.min(100, ((e.clientX - r.left) / Math.max(1, r.width)) * 100)),
+            );
             i.oninput();
           };
           ov.onpointerup = () => {
@@ -283,7 +309,8 @@
           ov.onclick = (e) => {
             e.stopPropagation();
             if (!single && !this.drag && !moved && performance.now() > (this._noPick || 0)) {
-              this.selected = x.i;
+              if (x.i === -1) this.expanded = !this.expanded;
+              else this.selected = x.i;
               this.draw();
             }
             moved = false;

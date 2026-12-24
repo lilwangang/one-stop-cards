@@ -19,7 +19,7 @@ A room's lights in one card:
 Options in the editor include: which lights the On button controls, adding or leaving out lights, what to show, card spacing and corners, title size and colour, background when off, glow strength, button size/shape/colours/words/icons, white light choices, and what tap and press-and-hold do.
 
 ### One Stop - Shade (`custom:one-stop-shade-card`)
-Choose one or more covers in the visual editor. With multiple shades, tap a row to control just that shade, then use the back arrow to return to the room. Hold the position bar for 150 ms and drag; release to send the new position. Open, stop, close and optional 25%, 50% and 75% presets depend on device support. Adjust sizes and frosted glass under **Sizes** and **Background**.
+Choose one or more covers in the visual editor. Set **Slider layout** to **All shades + dropdown** (`slider_layout: group`, default) for a room slider and expandable list, or **Individual shades only** (`slider_layout: individual`) for the expanded list without the room slider. Tap the room name to fold or unfold the list. The room percentage averages reported positions; dragging the room bar targets covers that support positioning. Add optional temperature and humidity sensors in the editor. With multiple shades, tap a row to control just that shade, then use the back arrow to return to the room. Hold the position bar for 150 ms and drag; release to send the new position. Open, stop, close and optional 25%, 50% and 75% presets depend on device support. Adjust sizes and frosted glass under **Sizes** and **Background**.
 
 This is a separate card. Existing Shades and Roller Shade cards need no changes.
 
