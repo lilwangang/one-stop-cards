@@ -86,6 +86,7 @@ ha-card{position:relative;overflow:hidden;box-sizing:border-box;padding:var(--pa
   background:linear-gradient(145deg,rgba(255,255,255,.08),rgba(255,255,255,.015)),var(--off-bg);
   border:1px solid rgba(255,255,255,.12);box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 10px 24px rgba(0,0,0,.10);backdrop-filter:blur(18px) saturate(1.1);-webkit-backdrop-filter:blur(18px) saturate(1.1);user-select:none;-webkit-tap-highlight-color:transparent}
 ha-card.anim{transition:background .5s,border-color .5s,box-shadow .5s}
+ha-card.clear-off{background:var(--off-bg)}
 ha-card.glow{background:linear-gradient(145deg,rgba(255,255,255,.16),rgba(255,255,255,.035) 48%,rgba(255,255,255,.075)),linear-gradient(rgba(var(--st),var(--ga,.25)),rgba(var(--st),calc(var(--ga,.25) * .5))),rgba(28,28,28,.62);
   border-color:rgba(var(--st),var(--gb,.34));box-shadow:inset 0 1px 0 rgba(255,255,255,.25),inset 0 -1px 0 rgba(255,255,255,.04),0 8px 24px rgba(0,0,0,.16);backdrop-filter:blur(12px) saturate(1.15);-webkit-backdrop-filter:blur(12px) saturate(1.15)}
 ha-card.tap{cursor:pointer}
@@ -300,7 +301,7 @@ class OneStopThermostatCard extends HTMLElement {
         : `<div class="chips">${pm.map(x => `<button class="chip ${x === a.preset_mode ? 'on' : ''}" data-preset="${esc(x)}" ${ok ? '' : 'disabled'}>${esc(x)}</button>`).join('')}</div>`;
     }
 
-    const cls = ['', running ? 'glow running' : '', c.animations ? 'anim' : '', ok ? '' : 'unavail', c.tap !== 'none' ? 'tap' : ''].join(' ');
+    const cls = [st?.state === 'off' && c.off_background === 'theme' ? 'clear-off' : '', running ? 'glow running' : '', c.animations ? 'anim' : '', ok ? '' : 'unavail', c.tap !== 'none' ? 'tap' : ''].join(' ');
     R.innerHTML = `<style>${CSS}</style>${autoCss}<ha-card class="${cls}" style="${vars.join(';')}">${top}${target}${fan}${presets}</ha-card>`;
     this._wire(st);
   }
