@@ -642,7 +642,7 @@ class OneStopMusicCardEditor extends HTMLElement {
   }
 }
 
-if (!customElements.get(TAG)) customElements.define(TAG, OneStopMusicCard);
+if (!customElements.get(TAG)) customElements.define(TAG, window.OneStopGlass.wrap(OneStopMusicCard));
 if (!customElements.get(EDITOR_TAG)) customElements.define(EDITOR_TAG, OneStopMusicCardEditor);
 window.customCards = window.customCards || [];
 if (!window.customCards.some(c => c.type === TAG)) window.customCards.push({ type: TAG, name: 'One Stop - Music card', description: 'Full-page music app for Music Assistant speakers: Listen Now, Search, Library, Rooms and a Now Playing screen.', preview: false });

@@ -518,7 +518,7 @@ class OneStopThermostatCardEditor extends HTMLElement {
   }
 }
 
-if (!customElements.get(TAG)) customElements.define(TAG, OneStopThermostatCard);
+if (!customElements.get(TAG)) customElements.define(TAG, window.OneStopGlass.wrap(OneStopThermostatCard));
 if (!customElements.get(EDITOR_TAG)) customElements.define(EDITOR_TAG, OneStopThermostatCardEditor);
 window.customCards = window.customCards || [];
 if (!window.customCards.some(c => c.type === TAG)) window.customCards.push({ type: TAG, name: 'One Stop - Thermostat card', description: 'Thermostat with room temperature, what it’s doing, mode buttons, set temperature, fan and presets. Glows while heating or cooling.', preview: true });

@@ -609,7 +609,7 @@ class OneStopMealieCardEditor extends HTMLElement {
     this._form.data = { meal_type: 'dinner', ...this._config };
   }
 }
-if (!customElements.get(TAG)) customElements.define(TAG, OneStopMealieCard);
+if (!customElements.get(TAG)) customElements.define(TAG, window.OneStopGlass.wrap(OneStopMealieCard));
 if (!customElements.get(EDITOR_TAG)) customElements.define(EDITOR_TAG, OneStopMealieCardEditor);
 window.customCards = window.customCards || [];
 if (!window.customCards.some(c => c.type === TAG)) window.customCards.push({ type: TAG, name: 'One Stop - Mealie', description: 'Tonight’s dinner with Cook mode, plus Recipes, Shopping list, Meal plan and Import pop-ups.', preview: false });

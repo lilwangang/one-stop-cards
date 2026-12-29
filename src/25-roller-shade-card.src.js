@@ -233,7 +233,7 @@ class OneStopRollerShadeCardEditor extends HTMLElement {
   }
 }
 
-if (!customElements.get(TAG)) customElements.define(TAG, OneStopRollerShadeCard);
+if (!customElements.get(TAG)) customElements.define(TAG, window.OneStopGlass.wrap(OneStopRollerShadeCard));
 if (!customElements.get(EDITOR_TAG)) customElements.define(EDITOR_TAG, OneStopRollerShadeCardEditor);
 window.customCards = window.customCards || [];
 if (!window.customCards.some(c => c.type === TAG)) window.customCards.push({ type: TAG, name: 'One Stop - Roller Shade card', description: 'A room\'s roller shades: drag to any position, Close / Stop / Open, temperature and humidity, and each shade on its own.', preview: true });

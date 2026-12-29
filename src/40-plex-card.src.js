@@ -557,7 +557,7 @@ class OneStopPlexCardEditor extends HTMLElement {
   }
 }
 
-if (!customElements.get(TAG)) customElements.define(TAG, OneStopPlexCard);
+if (!customElements.get(TAG)) customElements.define(TAG, window.OneStopGlass.wrap(OneStopPlexCard));
 if (!customElements.get(EDITOR_TAG)) customElements.define(EDITOR_TAG, OneStopPlexCardEditor);
 window.customCards = window.customCards || [];
 if (!window.customCards.some(c => c.type === TAG)) window.customCards.push({ type: TAG, name: 'One Stop - Plex card', description: 'Continue Watching, Recently Added, Now Playing and your full Plex library with search. Tap a title to resume, start over or play the next episode on this room’s TV.', preview: false });

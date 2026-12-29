@@ -924,7 +924,7 @@ class OneStopShadesCardEditor extends HTMLElement {
   }
 }
 
-if (!customElements.get(TAG)) customElements.define(TAG, OneStopShadesCard);
+if (!customElements.get(TAG)) customElements.define(TAG, window.OneStopGlass.wrap(OneStopShadesCard));
 if (!customElements.get(EDITOR_TAG)) customElements.define(EDITOR_TAG, OneStopShadesCardEditor);
 window.customCards = window.customCards || [];
 if (!window.customCards.some(c => c.type === TAG)) window.customCards.push({ type: TAG, name: 'One Stop - Shades card', description: 'Shades for a room: slider, Open/Stop/Close, quick positions, each shade, temperature and the open/close schedule. Six layouts.', preview: true });

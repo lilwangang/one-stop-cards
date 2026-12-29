@@ -211,6 +211,7 @@ input[type=range]:disabled{opacity:.45;cursor:default}
 
 /* ---------------- the card ---------------- */
 class OneStopRoomLightsCard extends HTMLElement {
+  static scheduleSupport = true;
   static getConfigElement() { return document.createElement(EDITOR_TAG); }
   static getStubConfig(hass) {
     const areas = Object.values(hass?.areas || {});
@@ -336,6 +337,11 @@ class OneStopRoomLightsCard extends HTMLElement {
 </ha-card>`;
     this._el = { card: R.querySelector('ha-card'), icon: R.querySelector('.icon ha-icon'), name: R.querySelector('.name'), status: R.querySelector('.status'), range: R.querySelector('input[type=range]'), out: R.querySelector('output'), dim: R.querySelector('.dim'), msg: R.querySelector('.msg'), on: R.querySelector('[data-act=on]'), off: R.querySelector('[data-act=off]') };
     this._wire();
+    if (c.show_routines) {
+      const slot = R.querySelector('.power');
+      if (!c.show_buttons) { slot.classList.remove('hide'); slot.replaceChildren(); }
+      window.OneStopRoutines.clock(slot, this);
+    }
     this._built = true;
     this._update();
   }
@@ -922,7 +928,7 @@ class OneStopRoomLightsCardEditor extends HTMLElement {
   }
 }
 
-if (!customElements.get(TAG)) customElements.define(TAG, OneStopRoomLightsCard);
+if (!customElements.get(TAG)) customElements.define(TAG, window.OneStopGlass.wrap(OneStopRoomLightsCard));
 if (!customElements.get(EDITOR_TAG)) customElements.define(EDITOR_TAG, OneStopRoomLightsCardEditor);
 if (!customElements.get(POPUP_TAG)) customElements.define(POPUP_TAG, OneStopRoomLightsPopup);
 window.customCards = window.customCards || [];

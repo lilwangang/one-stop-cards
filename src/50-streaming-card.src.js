@@ -873,7 +873,7 @@ class OneStopStreamingCardEditor extends HTMLElement {
     this._form.data = data;
   }
 }
-if (!customElements.get(TAG)) customElements.define(TAG, OneStopStreamingCard);
+if (!customElements.get(TAG)) customElements.define(TAG, window.OneStopGlass.wrap(OneStopStreamingCard));
 if (!customElements.get(EDITOR_TAG)) customElements.define(EDITOR_TAG, OneStopStreamingCardEditor);
 window.customCards = window.customCards || [];
 if (!window.customCards.some(c => c.type === TAG)) window.customCards.push({ type: TAG, name: 'One Stop - Streaming card', description: 'Browse and search Netflix, Disney+, Prime Video and more (only what this home subscribes to) and open a title on the room’s TV.', preview: false });

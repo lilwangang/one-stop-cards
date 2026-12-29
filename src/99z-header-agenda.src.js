@@ -132,7 +132,7 @@ const style = (c, sizes = {}) => {
 const glow = (rgb, on, c = {}) => on && c.glow !== false ? `--z-glow:radial-gradient(110% 70% at 100% 0%,rgba(${rgb},${(c.glow_strength ?? 16) / 100}),transparent 60%);` : '';
 
 const BG_LABELS = { background_style: 'Style', background_top: 'Colour', background_bottom: 'Bottom colour (gradient)', background_image: 'Background picture (web address or /local/… file, optional)', image_dim: 'Darken picture (default 55%)', border: 'Card outline', glow: 'Soft glow when active', glow_strength: 'Glow strength (default 16%)' };
-const bgSchema = () => ({ type: 'expandable', name: '', title: 'Background', icon: 'mdi:palette-outline', schema: [
+const bgSchema = () => ({ type: 'expandable', name: '', title: 'Card-specific effects', icon: 'mdi:palette-outline', schema: [
   { name: 'background_style', selector: { select: { mode: 'dropdown', options: [{ value: 'default', label: 'Glass (default)' }, { value: 'solid', label: 'Solid colour' }, { value: 'gradient', label: 'Gradient' }, { value: 'glass', label: 'Frosted glass' }, { value: 'transparent', label: 'No background' }] } } },
   { type: 'grid', name: '', schema: [{ name: 'background_top', selector: { color_rgb: {} } }, { name: 'background_bottom', selector: { color_rgb: {} } }] },
   { name: 'background_image', selector: { text: {} } },
@@ -167,7 +167,7 @@ const makeEditor = (tag, { schema, labels, defaults = {} }) => {
   if (!customElements.get(tag)) customElements.define(tag, Ed);
 };
 const register = (tag, cls, editorTag, name, description) => {
-  if (!customElements.get(tag)) customElements.define(tag, cls);
+  if (!customElements.get(tag)) customElements.define(tag, window.OneStopGlass.wrap(cls));
   window.customCards = window.customCards || [];
   if (!window.customCards.some(c => c.type === tag)) window.customCards.push({ type: tag, name, description, preview: true });
 };
@@ -494,7 +494,7 @@ K.makeEditor(EDITOR_TAG, { labels: LABELS, defaults: DEFAULTS, schema: () => [
   { type: 'grid', name: '', schema: [{ name: 'show_hourly', selector: { boolean: {} } }, { name: 'hours', selector: { number: { min: 4, max: 24, mode: 'box' } } }] },
   { type: 'grid', name: '', schema: [{ name: 'show_daily', selector: { boolean: {} } }, { name: 'days', selector: { number: { min: 2, max: 10, mode: 'box' } } }] },
   K.bgSchema(), K.sizeSchema([['value_size', 24, 64]])] });
-if (!customElements.get(TAG)) customElements.define(TAG, OneStopWeatherCard);
+if (!customElements.get(TAG)) customElements.define(TAG, window.OneStopGlass.wrap(OneStopWeatherCard));
 console.info(`%c ONE STOP WEATHER %c ${VERSION} `, 'color:var(--os-text);background:#0369a1;font-weight:700', 'color:#0369a1;background:#fff');
 })();
 
@@ -597,7 +597,7 @@ K.makeEditor(EDITOR_TAG, { labels: LABELS, defaults: { ...DEFAULTS, short_names:
   { type: 'grid', name: '', schema: [{ name: 'show_before_hours', selector: { number: { min: 0, max: 72, mode: 'box', unit_of_measurement: 'h' } } }, { name: 'show_after_hours', selector: { number: { min: 0, max: 24, mode: 'box', unit_of_measurement: 'h' } } }] },
   { type: 'grid', name: '', schema: [{ name: 'always_show', selector: { boolean: {} } }, { name: 'show_odds', selector: { boolean: {} } }, { name: 'short_names', selector: { boolean: {} } }] },
   K.bgSchema(), K.sizeSchema([['score_size', 24, 64], ['logo_size', 36, 96]])] });
-if (!customElements.get(TAG)) customElements.define(TAG, OneStopGameCard);
+if (!customElements.get(TAG)) customElements.define(TAG, window.OneStopGlass.wrap(OneStopGameCard));
 console.info(`%c ONE STOP GAME %c ${VERSION} `, 'color:var(--os-text);background:#ea580c;font-weight:700', 'color:#ea580c;background:#fff');
 })();
 
@@ -683,7 +683,7 @@ K.makeEditor(EDITOR_TAG, { labels: LABELS, defaults: DEFAULTS, schema: () => [
   { name: 'plan_path', selector: { text: {} } }, { name: 'image_url', selector: { text: {} } },
   { type: 'grid', name: '', schema: [{ name: 'days_ahead', selector: { number: { min: 1, max: 14, mode: 'box' } } }, { name: 'config_entry_id', selector: { config_entry: { integration: 'mealie' } } }] },
   K.bgSchema(), K.sizeSchema([...K.BASE_SIZE_SCHEMA, ['photo_height', 100, 260]])] });
-if (!customElements.get(TAG)) customElements.define(TAG, OneStopDinnerCard);
+if (!customElements.get(TAG)) customElements.define(TAG, window.OneStopGlass.wrap(OneStopDinnerCard));
 console.info(`%c ONE STOP DINNER %c ${VERSION} `, 'color:var(--os-text);background:#c2410c;font-weight:700', 'color:#c2410c;background:#fff');
 })();
 

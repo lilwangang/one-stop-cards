@@ -4,6 +4,8 @@ Dashboard cards by **One Stop Smart Homes**. Every card works on its own (no oth
 
 **Sliders:** Hold a One Stop slider for 150 ms, then drag to adjust. Quick taps won’t set the value. Keyboard controls are unchanged.
 
+**Background** is now in the visual editors. On Room Lights and Shade, enable **Show routines clock (admin)** to manage schedules from the card. [Backgrounds and routines](SCHEDULES.md)
+
 ## Cards
 
 ### One Stop - Room Lights card

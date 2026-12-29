@@ -164,7 +164,7 @@ class OneStopSmokerCardEditor extends HTMLElement {
     this._form.data = { unit: 'F', step: 5, min: 165, max: 500, show_controls: true, show_shutdown: true, ...c, probes_text: (c.probes || []).map(p => typeof p === 'string' ? p : p.prefix || '').join('\n') };
   }
 }
-if (!customElements.get(TAG)) customElements.define(TAG, OneStopSmokerCard);
+if (!customElements.get(TAG)) customElements.define(TAG, window.OneStopGlass.wrap(OneStopSmokerCard));
 if (!customElements.get(EDITOR_TAG)) customElements.define(EDITOR_TAG, OneStopSmokerCardEditor);
 window.customCards = window.customCards || [];
 if (!window.customCards.some(c => c.type === TAG)) window.customCards.push({ type: TAG, name: 'One Stop - Smoker', description: 'Smoker / pellet grill with grill temperature, target − / +, pellets, probes and a safe Shut down.', preview: true });

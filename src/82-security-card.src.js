@@ -448,7 +448,7 @@ class OneStopSecurityCardEditor extends HTMLElement {
     this._drawOrder();
   }
 }
-if (!customElements.get(TAG)) customElements.define(TAG, OneStopSecurityCard);
+if (!customElements.get(TAG)) customElements.define(TAG, window.OneStopGlass.wrap(OneStopSecurityCard));
 if (!customElements.get(EDITOR_TAG)) customElements.define(EDITOR_TAG, OneStopSecurityCardEditor);
 window.customCards = window.customCards || [];
 if (!window.customCards.some(c => c.type === TAG)) window.customCards.push({ type: TAG, name: 'One Stop - Security', description: 'Alarm with arm buttons, locks, doors & windows, motion, cameras and door codes in one card.', preview: false });

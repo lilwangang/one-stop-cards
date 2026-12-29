@@ -439,7 +439,7 @@ class OneStopMediaPlayerCardEditor extends HTMLElement {
     this._form.data = { show_sources: true, show_group: true, show_controls: true, show_progress: true, show_volume: true, show_power: true, close_after_pick: true, ...c, sources_text: (c.sources || []).join('\n') };
   }
 }
-if (!customElements.get(TAG)) customElements.define(TAG, OneStopMediaPlayerCard);
+if (!customElements.get(TAG)) customElements.define(TAG, window.OneStopGlass.wrap(OneStopMediaPlayerCard));
 if (!customElements.get(EDITOR_TAG)) customElements.define(EDITOR_TAG, OneStopMediaPlayerCardEditor);
 window.customCards = window.customCards || [];
 if (!window.customCards.some(c => c.type === TAG)) window.customCards.push({ type: TAG, name: 'One Stop - Media Player', description: 'Room player with now playing, controls, volume, a "Choose music" pop-up and speaker grouping.', preview: true });

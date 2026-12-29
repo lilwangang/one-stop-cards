@@ -70,7 +70,7 @@ const style = (c, sizes = {}) => {
   if (c.border === false) out += '--z-border:none;';
   return out;
 };
-const bgSchema = () => ({ type: 'expandable', name: '', title: 'Background', icon: 'mdi:palette-outline', schema: [
+const bgSchema = () => ({ type: 'expandable', name: '', title: 'Card-specific effects', icon: 'mdi:palette-outline', schema: [
   { name: 'background_style', selector: { select: { mode: 'dropdown', options: [{ value: 'default', label: 'Glass (default)' }, { value: 'solid', label: 'Solid colour' }, { value: 'gradient', label: 'Gradient' }, { value: 'glass', label: 'Frosted glass' }, { value: 'transparent', label: 'No background' }] } } },
   { type: 'grid', name: '', schema: [{ name: 'background_top', selector: { color_rgb: {} } }, { name: 'background_bottom', selector: { color_rgb: {} } }] },
   { name: 'background_image', selector: { text: {} } },
@@ -78,7 +78,7 @@ const bgSchema = () => ({ type: 'expandable', name: '', title: 'Background', ico
   { type: 'grid', name: '', schema: [{ name: 'border', selector: { boolean: {} } }, { name: 'glow', selector: { boolean: {} } }] }] });
 const sizeSchema = list => ({ type: 'expandable', name: '', title: 'Sizes', icon: 'mdi:format-size', schema: list.map(([name, min, max, unit = 'px']) => ({ name, selector: { number: { min, max, step: 0.5, mode: 'slider', unit_of_measurement: unit } } })) });
 const register = (tag, cls, editorTag, name, description) => {
-  if (!customElements.get(tag)) customElements.define(tag, cls);
+  if (!customElements.get(tag)) customElements.define(tag, window.OneStopGlass.wrap(cls));
   window.customCards = window.customCards || [];
   if (!window.customCards.some(c => c.type === tag)) window.customCards.push({ type: tag, name, description, preview: true });
 };

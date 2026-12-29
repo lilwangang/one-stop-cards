@@ -147,7 +147,7 @@ class OneStopDropdownCardEditor extends HTMLElement {
     this._form.data = { ...c, options_text: (c.options || []).map(o => (typeof o === 'string' ? o : `${o.value}${o.label != null ? ` = ${o.label}` : ''}${o.hide_when ? ` | hide when ${o.hide_when.entity} is ${[].concat(o.hide_when.state).join(', ')}` : ''}`)).join('\n') };
   }
 }
-if (!customElements.get(TAG)) customElements.define(TAG, OneStopDropdownCard);
+if (!customElements.get(TAG)) customElements.define(TAG, window.OneStopGlass.wrap(OneStopDropdownCard));
 if (!customElements.get(EDITOR_TAG)) customElements.define(EDITOR_TAG, OneStopDropdownCardEditor);
 window.customCards = window.customCards || [];
 if (!window.customCards.some(c => c.type === TAG)) window.customCards.push({ type: TAG, name: 'One Stop - Dropdown', description: 'Bubble-style dropdown for a select, input_select or an attribute list (e.g. vacuum suction).', preview: true });

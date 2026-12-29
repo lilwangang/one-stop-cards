@@ -426,7 +426,7 @@ class OneStopVehicleCardEditor extends HTMLElement {
       { type: 'expandable', name: '', title: 'Scheduled start', icon: 'mdi:clock-start', schema: [
         { name: 'schedule_switch', selector: { entity: { filter: [{ domain: 'automation' }, { domain: 'switch' }, { domain: 'input_boolean' }] } } },
         { name: 'schedule_time', selector: { entity: { filter: { domain: 'input_datetime' } } } }] },
-      { type: 'expandable', name: '', title: 'Background', icon: 'mdi:palette-outline', schema: [
+      { type: 'expandable', name: '', title: 'Card-specific effects', icon: 'mdi:palette-outline', schema: [
         { name: 'background_style', selector: { select: { mode: 'dropdown', options: [{ value: 'default', label: 'Gradient with glow (default)' }, { value: 'solid', label: 'Solid colour' }, { value: 'glass', label: 'Frosted glass' }, { value: 'transparent', label: 'No background' }] } } },
         grid([{ name: 'background_top', selector: { color_rgb: {} } }, { name: 'background_bottom', selector: { color_rgb: {} } }]),
         grid([{ name: 'background_glow', selector: { color_rgb: {} } }, { name: 'glow_strength', selector: { number: { min: 0, max: 100, mode: 'slider', unit_of_measurement: '%' } } }]),
@@ -445,7 +445,7 @@ class OneStopVehicleCardEditor extends HTMLElement {
   }
 }
 
-if (!customElements.get(TAG)) customElements.define(TAG, OneStopVehicleCard);
+if (!customElements.get(TAG)) customElements.define(TAG, window.OneStopGlass.wrap(OneStopVehicleCard));
 if (!customElements.get(EDITOR_TAG)) customElements.define(EDITOR_TAG, OneStopVehicleCardEditor);
 window.customCards = window.customCards || [];
 if (!window.customCards.some(c => c.type === TAG)) window.customCards.push({ type: TAG, name: 'One Stop - Vehicle card', description: 'A car or truck: picture, round action buttons and info tiles, all set up in the visual editor.', preview: true });

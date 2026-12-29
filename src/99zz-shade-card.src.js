@@ -19,7 +19,7 @@
   });
   function background(c) {
     return {
-      title: 'Background',
+      title: 'Card-specific effects',
       name: '',
       type: 'expandable',
       icon: 'mdi:palette-outline',
@@ -68,7 +68,7 @@
         ? 'inset 0 1px 0 rgba(255,255,255,.25),inset 0 -1px 0 rgba(255,255,255,.04),0 8px 24px rgba(0,0,0,.16)'
         : 'inset 0 1px 0 rgba(255,255,255,.05),0 10px 24px rgba(0,0,0,.10)',
     };
-    for (const [k, v] of Object.entries(props)) card.style.setProperty(k, v, 'important');
+    for (const [k, v] of Object.entries(props)) card.style.setProperty(k, v, k === 'background' || k === 'backdrop-filter' ? '' : 'important');
   }
 
   const tag = 'one-stop-shade-card',
@@ -140,6 +140,7 @@
     }
   }
   class Shade extends HTMLElement {
+  static scheduleSupport = true;
     static getConfigElement() {
       return document.createElement(tag + '-editor');
     }
@@ -247,6 +248,7 @@
       };
       const root = this.shadowRoot;
       paint(root.querySelector('ha-card'), c);
+      window.OneStopRoutines.clock(root.querySelector('header'), this, true);
       root.querySelectorAll('nav button').forEach((b) => b.append(b.getAttribute('aria-label')));
       root.querySelector('ha-card').onclick = (e) => {
         const b = e.target.closest('button');
@@ -322,7 +324,7 @@
   }
   if (!customElements.get(tag + '-editor')) customElements.define(tag + '-editor', Editor);
   if (customElements.get(tag)) return;
-  customElements.define(tag, Shade);
+  customElements.define(tag, window.OneStopGlass.wrap(Shade));
   (window.customCards ??= []).push({
     type: tag,
     name: 'One Stop - Shade',
